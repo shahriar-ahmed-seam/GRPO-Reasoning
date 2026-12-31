@@ -71,8 +71,12 @@ class DataConfig(BaseModel):
 
     def resolve_bundle_dir(self) -> Path:
         kaggle_path = Path(self.bundle_dir)
-        if kaggle_path.exists():
+        if (kaggle_path / "master_train.jsonl").exists():
             return kaggle_path
+        kaggle_root = Path("/kaggle/input")
+        if kaggle_root.exists():
+            for match in kaggle_root.rglob("master_train.jsonl"):
+                return match.parent
         return Path(self.local_bundle_dir)
 
 

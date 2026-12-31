@@ -4,6 +4,8 @@ set -euo pipefail
 # Upload data/bundle as a Kaggle Dataset mounted at /kaggle/input/verisql-sqlite-bundle
 BUNDLE_DIR="${1:-data/bundle}"
 SLUG="${2:-verisql-sqlite-bundle}"
+KAGGLE_USER="${3:-}"
+PUBLIC_FLAG="${4:-}"
 KAGGLE_JSON="${HOME}/.kaggle/kaggle.json"
 
 if [[ ! -f "${KAGGLE_JSON}" ]]; then
@@ -13,7 +15,9 @@ if [[ ! -f "${KAGGLE_JSON}" ]]; then
   exit 1
 fi
 
-KAGGLE_USER="$(python3 -c "import json; print(json.load(open('${KAGGLE_JSON}'))['username'])")"
+if [[ -z "${KAGGLE_USER}" ]]; then
+  KAGGLE_USER="$(python3 -c "import json; print(json.load(open('${KAGGLE_JSON}'))['username'])")"
+fi
 META_FILE="${BUNDLE_DIR}/dataset-metadata.json"
 
 cat > "${META_FILE}" <<EOF
@@ -28,5 +32,5 @@ echo "Uploading ${BUNDLE_DIR} -> https://www.kaggle.com/datasets/${KAGGLE_USER}/
 if kaggle datasets status "${KAGGLE_USER}/${SLUG}" >/dev/null 2>&1; then
   kaggle datasets version -p "${BUNDLE_DIR}" -m "Update VeriSQL SQLite bundle" --dir-mode zip
 else
-  kaggle datasets create -p "${BUNDLE_DIR}" --dir-mode zip
+  kaggle datasets create -p "${BUNDLE_DIR}" --dir-mode zip ${PUBLIC_FLAG}
 fi

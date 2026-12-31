@@ -5,7 +5,7 @@ seed: 42
 model:
   base_model: unsloth/Qwen2.5-Coder-3B-Instruct-bnb-4bit
   eval_base_model: Qwen/Qwen2.5-Coder-3B-Instruct
-  max_seq_length: 2048
+  max_seq_length: 3072
   load_in_4bit: true
   fast_inference: true
   gpu_memory_utilization: 0.52

@@ -37,6 +37,10 @@ def test_all_five_ablation_configs_load_and_differ_as_planned() -> None:
         and c5.training["beta"] == 0.04
         and c5.training["epsilon_high"] == 0.28
     )
+    for cfg in (c3, c4, c5):
+        gen_bs = cfg.training["per_device_train_batch_size"] * cfg.training["gradient_accumulation_steps"]
+        assert gen_bs % cfg.training["num_generations"] == 0
+        assert cfg.training["top_k"] > 0
 
 
 def test_prompt_parser_strict_vs_loose() -> None:

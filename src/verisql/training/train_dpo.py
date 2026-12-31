@@ -30,6 +30,13 @@ def run_dpo(
 ) -> Path:
     from trl import DPOConfig, DPOTrainer
 
+    try:
+        from unsloth import PatchDPOTrainer
+
+        PatchDPOTrainer()
+    except ImportError:
+        pass
+
     bundle_dir = cfg.data.resolve_bundle_dir()
     train_path = bundle_dir / cfg.training.get("dataset_split", "dpo_train.jsonl")
     val_path = bundle_dir / "eval_val_150.jsonl"

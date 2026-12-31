@@ -49,12 +49,16 @@ def _generate_vllm(
     llm_kwargs: dict[str, Any] = {
         "model": model_name,
         "dtype": "half",
-        "max_model_len": 2048,
+        "max_model_len": 3072,
         "gpu_memory_utilization": 0.85,
         "enable_lora": bool(adapter_path),
     }
+    if adapter_path:
+        llm_kwargs["max_lora_rank"] = 64
     if quantization:
         llm_kwargs["quantization"] = quantization
+        if quantization == "bitsandbytes":
+            llm_kwargs["load_format"] = "bitsandbytes"
 
     llm = LLM(**llm_kwargs)
     params = SamplingParams(

@@ -30,8 +30,8 @@ CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   > "outputs/logs/${RUN0_NAME}.log" 2>&1 &
 PID0=$!
 
-# Stagger startup by 20s to avoid simultaneous HF Hub & disk I/O contention
-sleep 20
+# Stagger startup by 45s to avoid simultaneous HF Hub download & Triton compile contention
+sleep 45
 
 CUDA_VISIBLE_DEVICES=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   verisql train --config "${CFG_GPU1}" --auto-resume ${EXTRA_ARGS} \

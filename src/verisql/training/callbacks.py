@@ -248,7 +248,15 @@ def build_live_exec_eval_callback(
             import torch
 
             was_training = model.training
-            model.eval()
+            used_unsloth_switch = False
+            try:
+                from unsloth import FastLanguageModel
+
+                FastLanguageModel.for_inference(model)
+                used_unsloth_switch = True
+            except Exception:
+                model.eval()
+
             completions: list[str] = []
             try:
                 with torch.inference_mode():
@@ -260,19 +268,29 @@ def build_live_exec_eval_callback(
                             prompt_text,
                             return_tensors="pt",
                             truncation=True,
-                            max_length=1280,
+                            max_length=1536,
                         ).to(model.device)
                         out_ids = model.generate(
                             **inputs,
                             max_new_tokens=384,
                             do_sample=False,
+                            use_cache=True,
                             pad_token_id=tokenizer.eos_token_id,
                         )
                         gen_ids = out_ids[0][inputs["input_ids"].shape[1] :]
                         completions.append(tokenizer.decode(gen_ids, skip_special_tokens=True))
             finally:
+                if used_unsloth_switch:
+                    try:
+                        from unsloth import FastLanguageModel
+
+                        FastLanguageModel.for_training(model)
+                    except Exception:
+                        pass
                 if was_training:
                     model.train()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
             parsed = [parse_completion(c) for c in completions]
             tasks = [(db_root / row["db_rel_path"], p.sql) for row, p in zip(self.subset, parsed, strict=True)]
@@ -292,6 +310,18 @@ def build_live_exec_eval_callback(
                 f"[bold magenta][{cfg.run_id} step {step} live-val][/bold magenta] "
                 f"EX@1={ex_at_1:.3f} | ExecOK={exec_ok:.3f} | FormatOK={fmt_ok:.3f}"
             )
+            eval_record = {
+                "run_id": cfg.run_id,
+                "step": step,
+                "ex_at_1": round(ex_at_1, 4),
+                "exec_ok_rate": round(exec_ok, 4),
+                "format_rate": round(fmt_ok, 4),
+                "n": n,
+            }
+            history_path = cfg.run_output_dir / "eval_history.jsonl"
+            history_path.parent.mkdir(parents=True, exist_ok=True)
+            with history_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(eval_record) + "\n")
             try:
                 import wandb
 

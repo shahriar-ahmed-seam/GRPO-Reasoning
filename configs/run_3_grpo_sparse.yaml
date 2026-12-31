@@ -22,6 +22,7 @@ training:
   max_completion_length: 640
   temperature: 0.8
   top_p: 0.95
+  top_k: 512
   learning_rate: 5.0e-6
   warmup_ratio: 0.05
   lr_scheduler_type: cosine

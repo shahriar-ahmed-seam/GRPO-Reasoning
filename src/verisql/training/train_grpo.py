@@ -75,6 +75,7 @@ def run_grpo(
         "max_completion_length": int(t_cfg.get("max_completion_length", 640)),
         "temperature": float(t_cfg.get("temperature", 0.8)),
         "top_p": float(t_cfg.get("top_p", 0.95)),
+        "top_k": int(t_cfg.get("top_k", 512)),
         "learning_rate": float(t_cfg.get("learning_rate", 5e-6)),
         "warmup_ratio": float(t_cfg.get("warmup_ratio", 0.05)),
         "lr_scheduler_type": t_cfg.get("lr_scheduler_type", "cosine"),

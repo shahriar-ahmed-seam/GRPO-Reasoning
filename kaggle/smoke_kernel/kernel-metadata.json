@@ -1,5 +1,5 @@
 {
-  "id": "shahriarahmedseam/verisql-3b-gpu-smoke",
+  "id": "shahriarahmedseam/verisql-3b-gpu-smoke-test-dr-grpo-live-sqlite",
   "title": "VeriSQL-3B GPU Smoke Test (Dr.GRPO + Live SQLite)",
   "code_file": "verisql_smoke.ipynb",
   "language": "python",

@@ -189,7 +189,11 @@ def evaluate_split(
     else:
         raise ValueError(f"Unsupported backend: {backend}")
 
-    sandbox_cfg = SandboxConfig(max_workers=1 if len(records) <= 20 else 4)
+    sandbox_cfg = SandboxConfig(
+        max_workers=1 if len(records) <= 20 else 4,
+        max_vm_steps=6_000_000,
+        timeout_seconds=5.0,
+    )
     pool = SQLiteSandboxPool(sandbox_cfg)
 
     flat_tasks: list[tuple[Path, str]] = []

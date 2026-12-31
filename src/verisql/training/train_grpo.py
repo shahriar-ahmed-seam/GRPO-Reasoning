@@ -40,16 +40,35 @@ def run_grpo(
     model, tokenizer = load_model_and_tokenizer(cfg, enable_vllm=use_vllm)
 
     raw_train = load_jsonl_records(train_path)
+    t_cfg = dict(cfg.training)
+    max_prompt_len = int(t_cfg.get("max_prompt_length", 2048))
+    max_comp_len = int(t_cfg.get("max_completion_length", 768))
+    # Guarantee prompt + completion <= max_seq_length so vLLM never raises VLLMValidationError or clips
+    safe_prompt_cap = min(max_prompt_len, max(cfg.model.max_seq_length - max_comp_len - 32, 512))
+
     # Keep metadata columns needed by verisql_execution_reward (**kwargs forwarded by TRL GRPOTrainer)
-    rl_rows = [
-        {
-            "prompt": row["prompt"],
-            "db_rel_path": row["db_rel_path"],
-            "allowed_tables": row["allowed_tables"],
-            "gold_signature": row["gold_signature"],
-        }
-        for row in raw_train
-    ]
+    rl_rows = []
+    skipped_long = 0
+    for row in raw_train:
+        prompt_text = tokenizer.apply_chat_template(
+            row["prompt"], tokenize=False, add_generation_prompt=True
+        )
+        if len(tokenizer.encode(prompt_text, add_special_tokens=False)) > safe_prompt_cap:
+            skipped_long += 1
+            continue
+        rl_rows.append(
+            {
+                "prompt": row["prompt"],
+                "db_rel_path": row["db_rel_path"],
+                "allowed_tables": row["allowed_tables"],
+                "gold_signature": row["gold_signature"],
+            }
+        )
+    if skipped_long:
+        console.print(
+            f"[yellow]Filtered out {skipped_long}/{len(raw_train)} prompts exceeding "
+            f"{safe_prompt_cap} tokens (keeping {len(rl_rows)}).[/yellow]"
+        )
     train_ds = Dataset.from_list(rl_rows)
     val_records = load_jsonl_records(val_path) if val_path.exists() else []
 
@@ -59,8 +78,6 @@ def run_grpo(
     resume_ckpt = sync_mgr.resolve_resume_checkpoint(out_dir) if auto_resume else None
 
     reward_funcs, reward_engine = make_trl_reward_funcs(cfg, db_root=bundle_dir)
-
-    t_cfg = dict(cfg.training)
     grpo_raw_kwargs = {
         "output_dir": str(out_dir),
         "loss_type": t_cfg.get("loss_type", "dr_grpo"),

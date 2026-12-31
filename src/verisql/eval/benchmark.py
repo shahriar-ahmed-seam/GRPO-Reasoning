@@ -41,15 +41,23 @@ def _generate_vllm(
     from vllm.lora.request import LoRARequest
 
     tokenizer = AutoTokenizer.from_pretrained(model_name)
-    prompts = [
-        tokenizer.apply_chat_template(r["prompt"], tokenize=False, add_generation_prompt=True)
-        for r in records
-    ]
+    max_model_len = 4096
+    max_prompt_toks = max_model_len - max_tokens - 64
+    prompts: list[str] = []
+    for r in records:
+        ptxt = tokenizer.apply_chat_template(r["prompt"], tokenize=False, add_generation_prompt=True)
+        tok_ids = tokenizer.encode(ptxt, add_special_tokens=False)
+        if len(tok_ids) > max_prompt_toks:
+            # Keep system/header + end (Question + instructions) if a massive schema overflows
+            head = tok_ids[: max_prompt_toks - 512]
+            tail = tok_ids[-512:]
+            ptxt = tokenizer.decode(head + tail, skip_special_tokens=False)
+        prompts.append(ptxt)
 
     llm_kwargs: dict[str, Any] = {
         "model": model_name,
         "dtype": "half",
-        "max_model_len": 3072,
+        "max_model_len": max_model_len,
         "gpu_memory_utilization": 0.85,
         "enable_lora": bool(adapter_path),
     }

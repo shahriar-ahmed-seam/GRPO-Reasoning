@@ -1,0 +1,24 @@
+# Environment
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Data, databases, model weights & run artifacts
+data/
+outputs/
+checkpoints/
+artifacts/
+wandb/
+*.sqlite
+*.sqlite3
+*.db
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.zip
+*.tar.gz

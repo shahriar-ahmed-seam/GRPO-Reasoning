@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "verisql"
+version = "0.1.0"
+description = "VeriSQL-3B: Execution-verified Text-to-SQL post-training via GRPO, Dr.GRPO, and DAPO"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "datasets>=3.0.0",
+    "httpx>=0.27.0",
+    "huggingface-hub>=0.26.0",
+    "pydantic>=2.7.0",
+    "pyyaml>=6.0.1",
+    "rich>=13.7.0",
+    "sqlglot>=25.0.0",
+    "tqdm>=4.66.0",
+    "typer>=0.12.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "ruff>=0.6.0",
+]
+train = [
+    "accelerate>=1.0.0",
+    "bitsandbytes>=0.44.0",
+    "peft>=0.13.0",
+    "torch>=2.4.0",
+    "transformers>=4.46.0",
+    "trl>=0.15.0",
+    "wandb>=0.18.0",
+]
+demo = [
+    "gradio>=5.0.0",
+    "openai>=1.50.0",
+]
+
+[project.scripts]
+verisql = "verisql.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/verisql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008", "E501"]

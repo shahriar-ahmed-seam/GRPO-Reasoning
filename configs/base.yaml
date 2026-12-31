@@ -1,0 +1,51 @@
+# Shared baseline configuration merged with every run_*.yaml override
+project_name: verisql-3b-grpo
+seed: 42
+
+model:
+  base_model: unsloth/Qwen2.5-Coder-3B-Instruct-bnb-4bit
+  eval_base_model: Qwen/Qwen2.5-Coder-3B-Instruct
+  max_seq_length: 2048
+  load_in_4bit: true
+  fast_inference: true
+  gpu_memory_utilization: 0.52
+  lora_rank: 32
+  lora_alpha: 32
+  lora_dropout: 0.0
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+data:
+  bundle_dir: /kaggle/input/verisql-sqlite-bundle
+  local_bundle_dir: data/bundle
+  max_db_size_mb: 150
+  sample_rows_per_table: 2
+  max_cell_chars: 48
+  val_eval_size: 150
+
+sandbox:
+  max_vm_steps: 2000000
+  timeout_seconds: 1.5
+  progress_handler_interval: 10000
+  max_workers: 4
+  float_tol: 1.0e-4
+
+checkpointing:
+  output_root: outputs
+  sync_interval_minutes: 110
+  save_steps: 100
+  max_session_minutes: 695 # 11h 35m graceful stop before Kaggle 12h cutoff
+  hf_checkpoint_repo: ${HF_CHECKPOINT_REPO:-verisql-3b-checkpoints}
+  keep_local_checkpoints: 2
+
+wandb:
+  enabled: true
+  project: ${WANDB_PROJECT:-verisql-3b-grpo}
+  entity: ${WANDB_ENTITY:-}
+  log_eval_every_steps: 100

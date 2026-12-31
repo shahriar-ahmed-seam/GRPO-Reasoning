@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Lint with ruff
+        run: uv run ruff check src tests
+      - name: Run pytest suite
+        run: uv run pytest -v
+      - name: Validate Kaggle launcher & notebook JSON
+        run: |
+          bash -n kaggle/launch_dual_t4.sh
+          bash -n kaggle/upload_bundle.sh
+          python3 -c "import json; json.load(open('kaggle/verisql_worker.ipynb')); json.load(open('kaggle/verisql_eval_and_export.ipynb'))"

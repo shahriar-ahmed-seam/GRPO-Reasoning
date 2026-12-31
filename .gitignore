@@ -8,10 +8,10 @@ __pycache__/
 .ruff_cache/
 
 # Data, databases, model weights & run artifacts
-data/
-outputs/
-checkpoints/
-artifacts/
+/data/
+/outputs/
+/checkpoints/
+/artifacts/
 wandb/
 *.sqlite
 *.sqlite3

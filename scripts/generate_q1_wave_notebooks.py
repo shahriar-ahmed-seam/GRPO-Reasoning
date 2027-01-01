@@ -499,7 +499,138 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         ],
         ["shahriarahmedseam/verisql-sqlite-bundle", "shahriarahmedseam/verisql-trained-adapters"],
     )
-    print("Generated all 8 Q1/TMLR Kaggle Dual-T4 wave directories successfully.")
+
+    # 9. Wave 13: SFT-Initialized DPO Control (Run 2b) + Qwen2.5-Coder-1.5B SFT Baseline (Run 10b)
+    wave13_train = """
+import concurrent.futures, os, subprocess, sys
+
+def run_gpu0_sft1ep_then_dpo():
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "0", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    with open("/kaggle/working/outputs/run_1b_sft_1ep_for_dpo.log", "w") as lf:
+        subprocess.run(["verisql", "train", "--config", "configs/run_1b_sft_1ep.yaml", "--no-auto-resume"], env=env, stdout=lf, stderr=subprocess.STDOUT, check=True)
+    merge_py = (
+        "from unsloth import FastLanguageModel; "
+        "m, t = FastLanguageModel.from_pretrained('/kaggle/working/outputs/run_1b_sft_1ep/final_adapter', max_seq_length=3072, load_in_4bit=True); "
+        "m.save_pretrained_merged('/tmp/sft_1ep_merged', t, save_method='merged_16bit')"
+    )
+    subprocess.run([sys.executable, "-c", merge_py], env=env, check=True)
+    with open("/kaggle/working/outputs/run_2b_sft1ep_dpo.log", "w") as lf:
+        subprocess.run(["verisql", "train", "--config", "configs/run_2b_sft1ep_dpo.yaml", "--no-auto-resume"], env=env, stdout=lf, stderr=subprocess.STDOUT, check=True)
+
+def run_gpu1_qwen1p5b_sft():
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "1", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    with open("/kaggle/working/outputs/run_10b_qwen1p5b_sft.log", "w") as lf:
+        subprocess.run(["verisql", "train", "--config", "configs/run_10b_qwen1p5b_sft.yaml", "--no-auto-resume"], env=env, stdout=lf, stderr=subprocess.STDOUT, check=True)
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    f0 = pool.submit(run_gpu0_sft1ep_then_dpo)
+    f1 = pool.submit(run_gpu1_qwen1p5b_sft)
+    f0.result()
+    f1.result()
+"""
+    wave13_cells = _dual_train_and_eval_cells(
+        "# VeriSQL Wave 13: SFT-Initialized DPO Control (Run 2b) + Qwen2.5-Coder-1.5B SFT Baseline (Run 10b)",
+        "configs/run_2b_sft1ep_dpo.yaml",
+        "configs/run_10b_qwen1p5b_sft.yaml",
+        ["run_1b_sft_1ep", "run_2b_sft1ep_dpo", "run_10b_qwen1p5b_sft"],
+        [
+            ("Run2b-SFT1ep+DPO-3B", "/tmp/sft_1ep_merged", "/kaggle/working/outputs/run_2b_sft1ep_dpo/final_adapter"),
+            ("Run10b-SFT-1.5B", "Qwen/Qwen2.5-Coder-1.5B-Instruct", "/kaggle/working/outputs/run_10b_qwen1p5b_sft/final_adapter"),
+        ],
+    )
+    wave13_cells[3] = _code_cell(wave13_train)
+    _write_wave(
+        "wave13_sft_dpo_and_1p5b_sft",
+        "verisql-wave13-sft-dpo-and-1p5b-sft",
+        "petronumee",
+        wave13_cells,
+        base_ds,
+    )
+
+    # 10. Wave 14: Llama-3.2-3B Dr.GRPO-Sparse (GPU 0) + Full BIRD-1534 Maj@8/pass@8 + External Published SQL-RL Anchors (GPU 1)
+    wave14_body = """
+import concurrent.futures, json, os, pathlib, shutil, subprocess, sys
+sys.path.insert(0, "/tmp/GRPO-Reasoning/src")
+from verisql.config import load_run_config
+from verisql.data.build_bundle import build_full_bird_dev_eval
+
+spider_bundle = str(load_run_config("configs/run_8b_llama32_drgrpo_sparse.yaml").data.resolve_bundle_dir())
+bird1534_jsonl = str(build_full_bird_dev_eval("/tmp/bird_fulldev_cache", "/tmp/bird_fulldev_bundle"))
+bird1534_bundle = "/tmp/bird_fulldev_bundle"
+
+def find_adapter(key: str) -> str | None:
+    for p in sorted(pathlib.Path("/kaggle/input").rglob("adapter_config.json")):
+        if key in str(p.parent):
+            return str(p.parent)
+    return None
+
+def run_gpu0_llama32_sparse():
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "0", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    with open("/kaggle/working/outputs/run_8b_llama32_drgrpo_sparse.log", "w") as lf:
+        subprocess.run(["verisql", "train", "--config", "configs/run_8b_llama32_drgrpo_sparse.yaml", "--no-auto-resume"], env=env, stdout=lf, stderr=subprocess.STDOUT, check=True)
+    out_root = pathlib.Path("/kaggle/working/outputs/run_8b_llama32_drgrpo_sparse")
+    for ckpt in out_root.glob("checkpoint-*"):
+        if (out_root / "final_adapter").exists():
+            shutil.rmtree(ckpt, ignore_errors=True)
+    shutil.rmtree(out_root / "final_adapter" / "ref", ignore_errors=True)
+    adp = str(out_root / "final_adapter")
+    for tag, sp, bd in [
+        ("spider", f"{spider_bundle}/eval_spider_dev.jsonl", spider_bundle),
+        ("bird", f"{spider_bundle}/eval_bird_minidev.jsonl", spider_bundle),
+        ("bird1534", bird1534_jsonl, bird1534_bundle),
+    ]:
+        out_p = f"/kaggle/working/outputs/eval/{tag}_Run8b-Llama32-DrGRPO-Sparse-3B.json"
+        cmd = ["verisql", "eval", "--split", sp, "--bundle-dir", bd, "--backend", "vllm", "--model", "unsloth/Llama-3.2-3B-Instruct", "--adapter", adp, "--label", "Run8b-Llama32-DrGRPO-Sparse-3B", "--output", out_p]
+        subprocess.run(cmd, env=env, check=True)
+
+def run_gpu1_maj8_and_external_sqlrl():
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "1"}
+    adp_sft = find_adapter("run_1_sft")
+    adp_dr = find_adapter("run_4_drgrpo_shaped")
+    jobs = [
+        ("maj8_bird1534_Base-Qwen2.5-Coder-3B.json", bird1534_jsonl, bird1534_bundle, "Base-Qwen2.5-Coder-3B", "Qwen/Qwen2.5-Coder-3B-Instruct", None, None, ["--k", "8"]),
+        ("maj8_bird1534_Run1-SFT-3B.json", bird1534_jsonl, bird1534_bundle, "Run1-SFT-3B", "Qwen/Qwen2.5-Coder-3B-Instruct", adp_sft, None, ["--k", "8"]),
+        ("maj8_bird1534_Run4-DrGRPO-Shaped-3B.json", bird1534_jsonl, bird1534_bundle, "Run4-DrGRPO-Shaped-3B", "Qwen/Qwen2.5-Coder-3B-Instruct", adp_dr, None, ["--k", "8"]),
+        ("spider_Arctic-Text2SQL-R1-7B.json", f"{spider_bundle}/eval_spider_dev.jsonl", spider_bundle, "Arctic-Text2SQL-R1-7B", "Snowflake/Arctic-Text2SQL-R1-7B", None, "bitsandbytes", ["--max-tokens", "1024"]),
+        ("bird1534_Arctic-Text2SQL-R1-7B.json", bird1534_jsonl, bird1534_bundle, "Arctic-Text2SQL-R1-7B", "Snowflake/Arctic-Text2SQL-R1-7B", None, "bitsandbytes", ["--max-tokens", "1024"]),
+        ("spider_Think2SQL-7B.json", f"{spider_bundle}/eval_spider_dev.jsonl", spider_bundle, "Think2SQL-7B", "simone-papicchio/Think2SQL-7B", None, "bitsandbytes", ["--max-tokens", "1024"]),
+        ("bird1534_Think2SQL-7B.json", bird1534_jsonl, bird1534_bundle, "Think2SQL-7B", "simone-papicchio/Think2SQL-7B", None, "bitsandbytes", ["--max-tokens", "1024"]),
+    ]
+    for fname, sp, bd, lbl, mid, adp, q, extra in jobs:
+        if lbl.startswith("Run") and not adp:
+            continue
+        out_p = f"/kaggle/working/outputs/eval/{fname}"
+        cmd = ["verisql", "eval", "--split", sp, "--bundle-dir", bd, "--backend", "vllm", "--model", mid, "--label", lbl, "--output", out_p] + extra
+        if adp:
+            cmd += ["--adapter", adp]
+        if q:
+            cmd += ["--quantization", q]
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        if proc.returncode == 0:
+            m = json.loads(pathlib.Path(out_p).read_text())["metrics"]
+            print(f"[GPU1] {fname}: SetEX={m['bird_set_ex_at_1']*100:.2f}% | Maj@k={m.get('bird_set_maj_at_8', m.get('bird_set_maj_at_1', 0))*100:.2f}% | pass={m.get('bird_set_pass_at_k')}")
+        else:
+            print(f"[GPU1 FAILED] {fname}:\\n{proc.stderr[-800:]}")
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    f0 = pool.submit(run_gpu0_llama32_sparse)
+    f1 = pool.submit(run_gpu1_maj8_and_external_sqlrl)
+    f0.result()
+    f1.result()
+"""
+    _write_wave(
+        "wave14_llama32_sparse_and_maj8_refs",
+        "verisql-wave14-llama32-sparse-maj8",
+        "petronumee",
+        [
+            _md_cell("# VeriSQL Wave 14: Llama-3.2-3B Dr.GRPO-Sparse + BIRD-1534 Maj@8/pass@8 + Published SQL-RL Anchors (Arctic-R1-7B & Think2SQL-7B)"),
+            _code_cell(INSTALL_CELL),
+            _code_cell(CLONE_CELL),
+            _code_cell(wave14_body),
+        ],
+        ["shahriarahmedseam/verisql-sqlite-bundle", "shahriarahmedseam/verisql-trained-adapters"],
+    )
+    print("Generated all 10 Q1/TMLR Kaggle Dual-T4 wave directories successfully.")
 
 
 if __name__ == "__main__":

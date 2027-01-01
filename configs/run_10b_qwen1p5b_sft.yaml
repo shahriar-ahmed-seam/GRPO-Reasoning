@@ -1,0 +1,23 @@
+run_id: run_10b_qwen1p5b_sft
+method: sft
+description: "Cross-scale 1.5B replication: SFT baseline on Qwen2.5-Coder-1.5B-Instruct (2 epochs, QLoRA r=32)"
+
+model:
+  base_model: unsloth/Qwen2.5-Coder-1.5B-Instruct-bnb-4bit
+  eval_base_model: Qwen/Qwen2.5-Coder-1.5B-Instruct
+
+training:
+  dataset_split: sft_train.jsonl
+  num_train_epochs: 2
+  max_steps: -1
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 8
+  learning_rate: 1.5e-4
+  warmup_ratio: 0.05
+  lr_scheduler_type: cosine
+  max_grad_norm: 0.5
+  fp16: true
+  bf16: false
+  optim: paged_adamw_8bit
+  logging_steps: 10
+  save_steps: 200

@@ -1,0 +1,503 @@
+{
+  "bootstrap_ci95": {
+    "spider": {
+      "Base-Qwen2.5-Coder-3B": {
+        "n": 1026,
+        "ex_at_1_pct": 54.39,
+        "ci95_low_pct": 51.36,
+        "ci95_high_pct": 57.41
+      },
+      "Run1-SFT-3B": {
+        "n": 1026,
+        "ex_at_1_pct": 72.12,
+        "ci95_low_pct": 69.4,
+        "ci95_high_pct": 74.95
+      },
+      "Run2-DPO-3B": {
+        "n": 1026,
+        "ex_at_1_pct": 53.12,
+        "ci95_low_pct": 50.1,
+        "ci95_high_pct": 56.14
+      },
+      "Run3-GRPO-Sparse-3B": {
+        "n": 1026,
+        "ex_at_1_pct": 62.09,
+        "ci95_low_pct": 59.06,
+        "ci95_high_pct": 65.01
+      },
+      "Run4-DrGRPO-Shaped-3B": {
+        "n": 1026,
+        "ex_at_1_pct": 64.42,
+        "ci95_low_pct": 61.5,
+        "ci95_high_pct": 67.35
+      },
+      "Run5-DAPO-HighKL-3B": {
+        "n": 1026,
+        "ex_at_1_pct": 56.24,
+        "ci95_low_pct": 53.22,
+        "ci95_high_pct": 59.26
+      },
+      "Vanilla-Llama-3.1-8B": {
+        "n": 1026,
+        "ex_at_1_pct": 46.78,
+        "ci95_low_pct": 43.76,
+        "ci95_high_pct": 49.81
+      },
+      "Vanilla-Qwen2.5-7B": {
+        "n": 1026,
+        "ex_at_1_pct": 65.59,
+        "ci95_low_pct": 62.67,
+        "ci95_high_pct": 68.42
+      }
+    },
+    "bird": {
+      "Base-Qwen2.5-Coder-3B": {
+        "n": 334,
+        "ex_at_1_pct": 23.05,
+        "ci95_low_pct": 18.56,
+        "ci95_high_pct": 27.84
+      },
+      "Run1-SFT-3B": {
+        "n": 334,
+        "ex_at_1_pct": 24.55,
+        "ci95_low_pct": 20.06,
+        "ci95_high_pct": 29.34
+      },
+      "Run2-DPO-3B": {
+        "n": 334,
+        "ex_at_1_pct": 21.86,
+        "ci95_low_pct": 17.66,
+        "ci95_high_pct": 26.35
+      },
+      "Run3-GRPO-Sparse-3B": {
+        "n": 334,
+        "ex_at_1_pct": 27.84,
+        "ci95_low_pct": 23.05,
+        "ci95_high_pct": 32.63
+      },
+      "Run4-DrGRPO-Shaped-3B": {
+        "n": 334,
+        "ex_at_1_pct": 29.04,
+        "ci95_low_pct": 24.25,
+        "ci95_high_pct": 33.83
+      },
+      "Run5-DAPO-HighKL-3B": {
+        "n": 334,
+        "ex_at_1_pct": 23.65,
+        "ci95_low_pct": 19.16,
+        "ci95_high_pct": 28.44
+      },
+      "Vanilla-Llama-3.1-8B": {
+        "n": 334,
+        "ex_at_1_pct": 20.66,
+        "ci95_low_pct": 16.47,
+        "ci95_high_pct": 25.15
+      },
+      "Vanilla-Qwen2.5-7B": {
+        "n": 334,
+        "ex_at_1_pct": 33.83,
+        "ci95_low_pct": 28.74,
+        "ci95_high_pct": 38.92
+      }
+    }
+  },
+  "mcnemar_tests": {
+    "spider": [
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Base-Qwen2.5-Coder-3B",
+        "n": 1026,
+        "acc_a": 0.6442,
+        "acc_b": 0.5439,
+        "delta_pp": 10.04,
+        "a_only_wins": 143,
+        "b_only_wins": 40,
+        "both_correct": 518,
+        "both_wrong": 325,
+        "mcnemar_p": 8.659329081937528e-15
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run3-GRPO-Sparse-3B",
+        "n": 1026,
+        "acc_a": 0.6442,
+        "acc_b": 0.6209,
+        "delta_pp": 2.34,
+        "a_only_wins": 68,
+        "b_only_wins": 44,
+        "both_correct": 593,
+        "both_wrong": 321,
+        "mcnemar_p": 0.0293022229716342
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run5-DAPO-HighKL-3B",
+        "n": 1026,
+        "acc_a": 0.6442,
+        "acc_b": 0.5624,
+        "delta_pp": 8.19,
+        "a_only_wins": 125,
+        "b_only_wins": 41,
+        "both_correct": 536,
+        "both_wrong": 324,
+        "mcnemar_p": 4.499304566448085e-11
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run2-DPO-3B",
+        "n": 1026,
+        "acc_a": 0.6442,
+        "acc_b": 0.5312,
+        "delta_pp": 11.31,
+        "a_only_wins": 175,
+        "b_only_wins": 59,
+        "both_correct": 486,
+        "both_wrong": 306,
+        "mcnemar_p": 1.5755852905713397e-14
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run1-SFT-3B",
+        "n": 1026,
+        "acc_a": 0.6442,
+        "acc_b": 0.7212,
+        "delta_pp": -7.7,
+        "a_only_wins": 83,
+        "b_only_wins": 162,
+        "both_correct": 578,
+        "both_wrong": 203,
+        "mcnemar_p": 5.029248091151247e-07
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Vanilla-Llama-3.1-8B",
+        "n": 1026,
+        "acc_a": 0.6442,
+        "acc_b": 0.4678,
+        "delta_pp": 17.64,
+        "a_only_wins": 274,
+        "b_only_wins": 93,
+        "both_correct": 387,
+        "both_wrong": 272,
+        "mcnemar_p": 7.948420725522672e-22
+      },
+      {
+        "model_a": "Run1-SFT-3B",
+        "model_b": "Vanilla-Qwen2.5-7B",
+        "n": 1026,
+        "acc_a": 0.7212,
+        "acc_b": 0.6559,
+        "delta_pp": 6.53,
+        "a_only_wins": 177,
+        "b_only_wins": 110,
+        "both_correct": 563,
+        "both_wrong": 176,
+        "mcnemar_p": 9.145575278920841e-05
+      },
+      {
+        "model_a": "Run1-SFT-3B",
+        "model_b": "Vanilla-Llama-3.1-8B",
+        "n": 1026,
+        "acc_a": 0.7212,
+        "acc_b": 0.4678,
+        "delta_pp": 25.34,
+        "a_only_wins": 343,
+        "b_only_wins": 83,
+        "both_correct": 397,
+        "both_wrong": 203,
+        "mcnemar_p": 1.284165537738503e-38
+      }
+    ],
+    "bird": [
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Base-Qwen2.5-Coder-3B",
+        "n": 332,
+        "acc_a": 0.2922,
+        "acc_b": 0.2319,
+        "delta_pp": 6.02,
+        "a_only_wins": 31,
+        "b_only_wins": 11,
+        "both_correct": 66,
+        "both_wrong": 224,
+        "mcnemar_p": 0.002887247974285866
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run3-GRPO-Sparse-3B",
+        "n": 332,
+        "acc_a": 0.2922,
+        "acc_b": 0.2801,
+        "delta_pp": 1.2,
+        "a_only_wins": 19,
+        "b_only_wins": 15,
+        "both_correct": 78,
+        "both_wrong": 220,
+        "mcnemar_p": 0.6075913612730821
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run5-DAPO-HighKL-3B",
+        "n": 332,
+        "acc_a": 0.2922,
+        "acc_b": 0.238,
+        "delta_pp": 5.42,
+        "a_only_wins": 29,
+        "b_only_wins": 11,
+        "both_correct": 68,
+        "both_wrong": 224,
+        "mcnemar_p": 0.006426576095691312
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run2-DPO-3B",
+        "n": 332,
+        "acc_a": 0.2922,
+        "acc_b": 0.2199,
+        "delta_pp": 7.23,
+        "a_only_wins": 49,
+        "b_only_wins": 25,
+        "both_correct": 48,
+        "both_wrong": 210,
+        "mcnemar_p": 0.0070842526738806415
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Run1-SFT-3B",
+        "n": 332,
+        "acc_a": 0.2922,
+        "acc_b": 0.247,
+        "delta_pp": 4.52,
+        "a_only_wins": 36,
+        "b_only_wins": 21,
+        "both_correct": 61,
+        "both_wrong": 214,
+        "mcnemar_p": 0.06273668035583038
+      },
+      {
+        "model_a": "Run4-DrGRPO-Shaped-3B",
+        "model_b": "Vanilla-Llama-3.1-8B",
+        "n": 332,
+        "acc_a": 0.2922,
+        "acc_b": 0.2078,
+        "delta_pp": 8.43,
+        "a_only_wins": 49,
+        "b_only_wins": 21,
+        "both_correct": 48,
+        "both_wrong": 214,
+        "mcnemar_p": 0.001093244972968593
+      },
+      {
+        "model_a": "Run1-SFT-3B",
+        "model_b": "Vanilla-Qwen2.5-7B",
+        "n": 332,
+        "acc_a": 0.247,
+        "acc_b": 0.3373,
+        "delta_pp": -9.04,
+        "a_only_wins": 26,
+        "b_only_wins": 56,
+        "both_correct": 56,
+        "both_wrong": 194,
+        "mcnemar_p": 0.0012203820686774694
+      },
+      {
+        "model_a": "Run1-SFT-3B",
+        "model_b": "Vanilla-Llama-3.1-8B",
+        "n": 332,
+        "acc_a": 0.247,
+        "acc_b": 0.2078,
+        "delta_pp": 3.92,
+        "a_only_wins": 45,
+        "b_only_wins": 32,
+        "both_correct": 37,
+        "both_wrong": 218,
+        "mcnemar_p": 0.17106097355391314
+      }
+    ]
+  },
+  "error_taxonomy_pct": {
+    "spider": {
+      "Base-Qwen2.5-Coder-3B": {
+        "Exact Match": 54.39,
+        "Schema Hallucination": 16.76,
+        "Semantic: Join / Table Scope": 13.35,
+        "Semantic: Filter / Projection / Agg": 9.36,
+        "Semantic: DISTINCT / Multiplicity": 4.97,
+        "Semantic: Ordering / Ranking": 0.39,
+        "Other Runtime Error": 0.39,
+        "Timeout / VM Limit": 0.29,
+        "Empty / Format Failure": 0.1
+      },
+      "Run1-SFT-3B": {
+        "Exact Match": 72.12,
+        "Semantic: Filter / Projection / Agg": 11.99,
+        "Schema Hallucination": 7.02,
+        "Semantic: Join / Table Scope": 5.56,
+        "Semantic: DISTINCT / Multiplicity": 2.05,
+        "Semantic: Ordering / Ranking": 1.27
+      },
+      "Run2-DPO-3B": {
+        "Exact Match": 53.12,
+        "Semantic: DISTINCT / Multiplicity": 4.97,
+        "Semantic: Join / Table Scope": 14.62,
+        "Schema Hallucination": 17.25,
+        "Semantic: Filter / Projection / Agg": 7.6,
+        "Empty / Format Failure": 1.36,
+        "Timeout / VM Limit": 0.49,
+        "Semantic: Ordering / Ranking": 0.39,
+        "Other Runtime Error": 0.19
+      },
+      "Run3-GRPO-Sparse-3B": {
+        "Exact Match": 62.09,
+        "Semantic: Ordering / Ranking": 0.49,
+        "Schema Hallucination": 12.09,
+        "Semantic: Join / Table Scope": 9.45,
+        "Semantic: Filter / Projection / Agg": 11.6,
+        "Semantic: DISTINCT / Multiplicity": 3.9,
+        "Timeout / VM Limit": 0.19,
+        "Other Runtime Error": 0.19
+      },
+      "Run4-DrGRPO-Shaped-3B": {
+        "Exact Match": 64.42,
+        "Schema Hallucination": 11.21,
+        "Semantic: Join / Table Scope": 9.36,
+        "Semantic: Filter / Projection / Agg": 10.62,
+        "Semantic: DISTINCT / Multiplicity": 3.7,
+        "Empty / Format Failure": 0.19,
+        "Semantic: Ordering / Ranking": 0.29,
+        "SQL Syntax Error": 0.1,
+        "Other Runtime Error": 0.1
+      },
+      "Run5-DAPO-HighKL-3B": {
+        "Exact Match": 56.24,
+        "Schema Hallucination": 16.47,
+        "Semantic: Join / Table Scope": 11.99,
+        "Semantic: Filter / Projection / Agg": 10.04,
+        "Semantic: DISTINCT / Multiplicity": 4.48,
+        "Semantic: Ordering / Ranking": 0.39,
+        "Other Runtime Error": 0.1,
+        "Timeout / VM Limit": 0.29
+      },
+      "Vanilla-Llama-3.1-8B": {
+        "Exact Match": 46.78,
+        "Semantic: Join / Table Scope": 14.13,
+        "Schema Hallucination": 8.28,
+        "Empty / Format Failure": 11.01,
+        "Semantic: Filter / Projection / Agg": 8.67,
+        "Semantic: Ordering / Ranking": 1.85,
+        "Other Runtime Error": 0.58,
+        "Semantic: DISTINCT / Multiplicity": 6.34,
+        "SQL Syntax Error": 2.05,
+        "Timeout / VM Limit": 0.29
+      },
+      "Vanilla-Qwen2.5-7B": {
+        "Exact Match": 65.59,
+        "Schema Hallucination": 5.85,
+        "Semantic: Ordering / Ranking": 3.51,
+        "Semantic: Filter / Projection / Agg": 11.89,
+        "Semantic: DISTINCT / Multiplicity": 3.02,
+        "Semantic: Join / Table Scope": 9.65,
+        "Other Runtime Error": 0.19,
+        "Timeout / VM Limit": 0.29
+      }
+    },
+    "bird": {
+      "Base-Qwen2.5-Coder-3B": {
+        "Schema Hallucination": 30.54,
+        "Timeout / VM Limit": 3.29,
+        "Semantic: Join / Table Scope": 4.19,
+        "Empty / Format Failure": 4.49,
+        "Semantic: DISTINCT / Multiplicity": 8.68,
+        "Exact Match": 23.05,
+        "Semantic: Filter / Projection / Agg": 15.87,
+        "Other Runtime Error": 4.79,
+        "SQL Syntax Error": 2.4,
+        "Semantic: Ordering / Ranking": 2.69
+      },
+      "Run1-SFT-3B": {
+        "Exact Match": 24.55,
+        "Timeout / VM Limit": 2.69,
+        "Schema Hallucination": 32.34,
+        "Semantic: Filter / Projection / Agg": 15.57,
+        "Semantic: Join / Table Scope": 7.49,
+        "Semantic: DISTINCT / Multiplicity": 7.78,
+        "Empty / Format Failure": 2.1,
+        "Other Runtime Error": 4.19,
+        "Semantic: Ordering / Ranking": 2.4,
+        "SQL Syntax Error": 0.9
+      },
+      "Run2-DPO-3B": {
+        "Schema Hallucination": 39.22,
+        "Empty / Format Failure": 5.69,
+        "Exact Match": 21.86,
+        "Semantic: Filter / Projection / Agg": 8.98,
+        "Timeout / VM Limit": 1.8,
+        "Semantic: DISTINCT / Multiplicity": 7.19,
+        "Semantic: Join / Table Scope": 8.38,
+        "Other Runtime Error": 3.89,
+        "Semantic: Ordering / Ranking": 1.5,
+        "SQL Syntax Error": 1.5
+      },
+      "Run3-GRPO-Sparse-3B": {
+        "Exact Match": 27.84,
+        "Schema Hallucination": 31.74,
+        "Timeout / VM Limit": 2.99,
+        "Semantic: Filter / Projection / Agg": 12.28,
+        "Semantic: DISTINCT / Multiplicity": 10.78,
+        "Empty / Format Failure": 0.3,
+        "Semantic: Join / Table Scope": 4.79,
+        "Other Runtime Error": 4.19,
+        "Semantic: Ordering / Ranking": 1.5,
+        "SQL Syntax Error": 3.59
+      },
+      "Run4-DrGRPO-Shaped-3B": {
+        "Semantic: Filter / Projection / Agg": 11.38,
+        "Schema Hallucination": 28.74,
+        "Timeout / VM Limit": 4.49,
+        "Empty / Format Failure": 2.69,
+        "SQL Syntax Error": 1.8,
+        "Semantic: Join / Table Scope": 5.99,
+        "Semantic: DISTINCT / Multiplicity": 9.28,
+        "Exact Match": 29.04,
+        "Other Runtime Error": 4.49,
+        "Semantic: Ordering / Ranking": 2.1
+      },
+      "Run5-DAPO-HighKL-3B": {
+        "Schema Hallucination": 29.94,
+        "Timeout / VM Limit": 2.99,
+        "Semantic: Join / Table Scope": 6.29,
+        "Empty / Format Failure": 2.99,
+        "Semantic: DISTINCT / Multiplicity": 8.38,
+        "Exact Match": 23.65,
+        "Semantic: Filter / Projection / Agg": 16.17,
+        "Other Runtime Error": 4.49,
+        "SQL Syntax Error": 2.4,
+        "Semantic: Ordering / Ranking": 2.69
+      },
+      "Vanilla-Llama-3.1-8B": {
+        "Empty / Format Failure": 18.26,
+        "Semantic: Ordering / Ranking": 2.1,
+        "Semantic: Filter / Projection / Agg": 11.38,
+        "Timeout / VM Limit": 1.5,
+        "Exact Match": 20.66,
+        "Semantic: Join / Table Scope": 6.89,
+        "Semantic: DISTINCT / Multiplicity": 8.08,
+        "Other Runtime Error": 5.99,
+        "Schema Hallucination": 21.56,
+        "SQL Syntax Error": 3.59
+      },
+      "Vanilla-Qwen2.5-7B": {
+        "Semantic: Filter / Projection / Agg": 12.87,
+        "Schema Hallucination": 18.86,
+        "Timeout / VM Limit": 2.99,
+        "Empty / Format Failure": 0.6,
+        "Exact Match": 33.83,
+        "Semantic: Join / Table Scope": 9.28,
+        "Semantic: DISTINCT / Multiplicity": 11.98,
+        "SQL Syntax Error": 2.1,
+        "Other Runtime Error": 3.59,
+        "Semantic: Ordering / Ranking": 3.89
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+run_id: run_6_r1_sft_drgrpo
+method: grpo
+description: "DeepSeek-R1 Cold-Start Recipe: SFT checkpoint refined with shaped Dr.GRPO + gentle KL anchor (beta=0.004)"
+
+model:
+  base_model: /tmp/sft_merged_16bit
+
+reward:
+  mode: shaped
+  weights:
+    format_pass: 0.15
+    format_fail: -0.50
+    ast_valid: 0.10
+    schema_grounded: 0.10
+    exec_ok: 0.20
+    exec_fail: -0.10
+    sig_col_arity: 0.10
+    sig_non_empty: 0.05
+    sig_row_sim: 0.10
+    exact_match: 1.25
+    efficiency_max: 0.15
+
+training:
+  dataset_split: grpo_train.jsonl
+  loss_type: dr_grpo
+  beta: 0.004
+  scale_rewards: false
+  epsilon: 0.2
+  num_generations: 6
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 6
+  max_prompt_length: 2048
+  max_completion_length: 768
+  temperature: 0.75
+  top_p: 0.95
+  top_k: 512
+  learning_rate: 3.0e-6
+  warmup_ratio: 0.08
+  lr_scheduler_type: cosine
+  max_steps: 250
+  max_grad_norm: 0.5
+  fp16: true
+  bf16: false
+  optim: paged_adamw_8bit
+  use_vllm: true
+  vllm_mode: colocate
+  logging_steps: 1
+  save_steps: 100

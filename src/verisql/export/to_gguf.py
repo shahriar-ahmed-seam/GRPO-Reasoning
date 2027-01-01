@@ -67,6 +67,12 @@ def export_adapter_to_gguf(
         console.print(f"[cyan]Exporting {q.upper()} GGUF -> {out_path}[/cyan]")
         model.save_pretrained_gguf(str(out_path), tokenizer, quantization_method=q)
 
+    # Remove giant intermediate fp16 safetensors shards so only crisp GGUF + Modelfile remain
+    for shard in out_path.glob("model*.safetensors"):
+        shard.unlink(missing_ok=True)
+    for idx_file in out_path.glob("*.safetensors.index.json"):
+        idx_file.unlink(missing_ok=True)
+
     # Locate primary Q4_K_M GGUF for Modelfile
     gguf_files = sorted(out_path.glob("*.gguf"))
     preferred = next((f.name for f in gguf_files if "q4_k_m" in f.name.lower()), None)

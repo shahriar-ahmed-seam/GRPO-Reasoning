@@ -20,32 +20,34 @@ FIG_DIR.mkdir(parents=True, exist_ok=True)
 MODEL_ORDER = [
     ("Base-Qwen2.5-Coder-3B", "Base 3B", "#64748b"),
     ("Run2-DPO-3B", "DPO 3B", "#94a3b8"),
-    ("Run5-DAPO-HighKL-3B", "DAPO High-KL 3B", "#f59e0b"),
-    ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", "#38bdf8"),
-    ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", "#10b981"),
-    ("Run1-SFT-3B", "SFT 3B", "#818cf8"),
-    ("Run6-R1-SFT+DrGRPO-3B", "R1 SFT+Dr.GRPO 3B", "#f43f5e"),
-    ("Vanilla-Llama-3.1-8B", "Llama-3.1 8B", "#ef4444"),
-    ("Vanilla-Qwen2.5-7B", "Qwen2.5 7B", "#a855f7"),
+    ("Run5-DAPO-HighKL-3B", "DAPO High-KL 3B", "#d97706"),
+    ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", "#0284c7"),
+    ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", "#059669"),
+    ("Run1-SFT-3B", "SFT 3B", "#4f46e5"),
+    ("Run6-R1-SFT+DrGRPO-3B", "R1 SFT+Dr.GRPO 3B", "#e11d48"),
+    ("Vanilla-Llama-3.1-8B", "Llama-3.1 8B", "#dc2626"),
+    ("Vanilla-Qwen2.5-7B", "Qwen2.5 7B", "#7c3aed"),
 ]
 
 
 def _setup_style() -> None:
     plt.rcParams.update(
         {
-            "figure.facecolor": "#0b1120",
-            "axes.facecolor": "#111827",
-            "axes.edgecolor": "#334155",
-            "axes.labelcolor": "#e2e8f0",
-            "text.color": "#f8fafc",
-            "xtick.color": "#cbd5e1",
-            "ytick.color": "#cbd5e1",
-            "grid.color": "#1e293b",
+            "figure.facecolor": "#ffffff",
+            "axes.facecolor": "#ffffff",
+            "axes.edgecolor": "#94a3b8",
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.labelcolor": "#0f172a",
+            "text.color": "#0f172a",
+            "xtick.color": "#334155",
+            "ytick.color": "#334155",
+            "grid.color": "#e2e8f0",
             "grid.linestyle": "--",
-            "grid.linewidth": 0.7,
+            "grid.linewidth": 0.8,
             "font.family": "DejaVu Sans",
             "font.size": 10.5,
-            "axes.titlesize": 13,
+            "axes.titlesize": 12.5,
             "axes.titleweight": "bold",
         }
     )
@@ -122,7 +124,7 @@ def plot_leaderboard_comparison(spider: dict[str, Any], bird: dict[str, Any]) ->
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 5.8), dpi=180)
     y = np.arange(len(labels))
 
-    b1 = ax1.barh(y, sp_ex, color=colors, height=0.62, edgecolor="#0f172a", linewidth=1.0)
+    b1 = ax1.barh(y, sp_ex, color=colors, height=0.62, edgecolor="#ffffff", linewidth=0.8)
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels, fontweight="bold")
     ax1.set_xlim(0, 86)
@@ -133,7 +135,7 @@ def plot_leaderboard_comparison(spider: dict[str, Any], bird: dict[str, Any]) ->
     for bar, val in zip(b1, sp_ex, strict=True):
         ax1.text(val + 1.1, bar.get_y() + bar.get_height() / 2, f"{val:.1f}%", va="center", fontweight="bold", fontsize=9.5)
 
-    b2 = ax2.barh(y, bd_ex, color=colors, height=0.62, edgecolor="#0f172a", linewidth=1.0)
+    b2 = ax2.barh(y, bd_ex, color=colors, height=0.62, edgecolor="#ffffff", linewidth=0.8)
     ax2.set_yticks(y)
     ax2.set_yticklabels([""] * len(labels))
     ax2.set_xlim(0, 44)
@@ -171,7 +173,7 @@ def plot_pareto_latency(spider: dict[str, Any], bird: dict[str, Any]) -> None:
             is_rival = "7B" in k or "8B" in k
             marker = "D" if is_rival else "o"
             size = 135 if ("DrGRPO" in k or "R1" in k or "SFT" in k) else 95
-            ax.scatter(lat, ex, s=size, color=col, marker=marker, edgecolors="#f8fafc", linewidths=1.1, zorder=4)
+            ax.scatter(lat, ex, s=size, color=col, marker=marker, edgecolors="#0f172a", linewidths=0.9, zorder=4)
             dx = 1.08 if lat < 2200 else 0.90
             dy = 0.6
             if "SFT" in k and dataset is spider:
@@ -190,7 +192,7 @@ def plot_pareto_latency(spider: dict[str, Any], bird: dict[str, Any]) -> None:
                 xytext=(lat * dx, ex + dy),
                 fontsize=8.3,
                 fontweight="bold" if ("DrGRPO" in k or "R1" in k or "SFT" in k) else "normal",
-                color="#f1f5f9",
+                color="#0f172a",
                 ha="left" if lat < 2200 else "right",
             )
         ax.set_xscale("log")
@@ -212,19 +214,19 @@ def plot_pareto_latency(spider: dict[str, Any], bird: dict[str, Any]) -> None:
 
 def plot_rl_training_curves() -> None:
     runs = [
-        ("Run4-DrGRPO-Shaped (β=0.001)", REPO_ROOT / "outputs/wave2_results/outputs/logs/run_4_drgrpo_shaped.log", None, "#10b981"),
-        ("Run3-GRPO-Sparse (β=0.004)", REPO_ROOT / "outputs/wave2_results/outputs/logs/run_3_grpo_sparse.log", None, "#38bdf8"),
+        ("Run4-DrGRPO-Shaped (β=0.001)", REPO_ROOT / "outputs/wave2_results/outputs/logs/run_4_drgrpo_shaped.log", None, "#059669"),
+        ("Run3-GRPO-Sparse (β=0.004)", REPO_ROOT / "outputs/wave2_results/outputs/logs/run_3_grpo_sparse.log", None, "#0284c7"),
         (
             "Run5-DAPO-HighKL (β=0.04)",
             REPO_ROOT / "outputs/wave3_results/outputs/logs/run_5_dapo_highkl.log",
             REPO_ROOT / "outputs/wave3_results/verisql-wave3-dapo-highkl.log",
-            "#f59e0b",
+            "#d97706",
         ),
         (
             "Run6-R1 SFT→Dr.GRPO (β=0.004)",
             REPO_ROOT / "outputs/wave5_results/outputs/logs/run_6_r1_sft_drgrpo.log",
             REPO_ROOT / "outputs/wave5_results/verisql-wave5-r1-sft-drgrpo.log",
-            "#f43f5e",
+            "#e11d48",
         ),
     ]
     parsed = [(name, parse_rl_log(p, fb), col) for name, p, fb, col in runs]

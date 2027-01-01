@@ -134,13 +134,15 @@ def classify_error(sample: dict[str, Any]) -> str:
 def plot_error_taxonomy(taxonomy: dict[str, dict[str, dict[str, float]]]) -> None:
     plt.rcParams.update(
         {
-            "figure.facecolor": "#0b1120",
-            "axes.facecolor": "#111827",
-            "axes.edgecolor": "#334155",
-            "axes.labelcolor": "#e2e8f0",
-            "text.color": "#f8fafc",
-            "xtick.color": "#cbd5e1",
-            "ytick.color": "#cbd5e1",
+            "figure.facecolor": "#ffffff",
+            "axes.facecolor": "#ffffff",
+            "axes.edgecolor": "#94a3b8",
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.labelcolor": "#0f172a",
+            "text.color": "#0f172a",
+            "xtick.color": "#334155",
+            "ytick.color": "#334155",
             "font.family": "DejaVu Sans",
             "font.size": 10,
             "axes.titlesize": 12.5,

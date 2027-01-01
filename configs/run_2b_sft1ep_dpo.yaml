@@ -1,0 +1,26 @@
+run_id: run_2b_sft1ep_dpo
+method: dpo
+description: "SFT-Initialized DPO Control: 1-Epoch SFT Cold-Start -> Execution-Verified DPO (beta=0.1, 1 epoch)"
+
+model:
+  base_model: /tmp/sft_1ep_merged
+
+training:
+  dataset_split: dpo_train.jsonl
+  beta: 0.1
+  loss_type: sigmoid
+  num_train_epochs: 1
+  max_steps: -1
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 16
+  learning_rate: 2.0e-5
+  warmup_ratio: 0.05
+  lr_scheduler_type: cosine
+  max_prompt_length: 1280
+  max_length: 1920
+  max_grad_norm: 0.5
+  fp16: true
+  bf16: false
+  optim: paged_adamw_8bit
+  logging_steps: 10
+  save_steps: 150

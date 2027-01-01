@@ -14,12 +14,21 @@ Given a SQLite database schema, sample rows, optional domain evidence, and a nat
 2. Output a single valid, read-only SQLite SELECT (or WITH ... SELECT) query inside <sql>...</sql> tags.
 3. Do not include any markdown code fences or prose outside the <think> and <sql> tags."""
 
+DIRECT_SQL_SYSTEM_PROMPT = """You are an expert SQLite Text-to-SQL engine.
+Given a SQLite database schema, sample rows, optional domain evidence, and a natural language question, output ONLY a single valid, read-only SQLite SELECT (or WITH ... SELECT) query inside ```sql ... ``` fences, with no extra explanation."""
+
 _FULL_RESPONSE_RE = re.compile(
     r"^\s*<think>(?P<think>.*?)</think>\s*<sql>(?P<sql>.*?)</sql>\s*$",
     re.DOTALL,
 )
 _LOOSE_SQL_RE = re.compile(r"<sql>(?P<sql>.*?)</sql>", re.DOTALL | re.IGNORECASE)
+_UNCLOSED_SQL_RE = re.compile(r"<sql>(?P<sql>[\s\S]+)$", re.IGNORECASE)
 _FENCE_SQL_RE = re.compile(r"```(?:sql)?\s*(?P<sql>.*?)```", re.DOTALL | re.IGNORECASE)
+_UNCLOSED_FENCE_SQL_RE = re.compile(r"```sql\s*(?P<sql>[\s\S]+)$", re.IGNORECASE)
+_LENIENT_SQL_STMT_RE = re.compile(
+    r"(?:^|[\n\r>])\s*(?P<sql>(?:WITH\s+[A-Za-z_\"`\[]\S*\s+AS\s*\(|SELECT\b)[\s\S]+)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -28,11 +37,21 @@ class ParsedCompletion:
     think_text: str
     sql: str
     has_trailing_or_extra_text: bool
+    extraction_mode: str = "strict_xml"
 
 
 def parse_completion(text: str) -> ParsedCompletion:
-    """Strictly validate <think>...</think>\\n<sql>...</sql> and extract SQL."""
+    """Strictly validate <think>...</think>\\n<sql>...</sql> and extract SQL with lenient fallbacks."""
     raw = (text or "").strip()
+    if not raw:
+        return ParsedCompletion(
+            strict_format_ok=False,
+            think_text="",
+            sql="",
+            has_trailing_or_extra_text=False,
+            extraction_mode="empty",
+        )
+
     match = _FULL_RESPONSE_RE.match(raw)
     if match:
         think_text = match.group("think").strip()
@@ -43,32 +62,103 @@ def parse_completion(text: str) -> ParsedCompletion:
             think_text=think_text,
             sql=sql_text,
             has_trailing_or_extra_text=False,
+            extraction_mode="strict_xml" if valid else "loose_xml",
         )
 
-    # Fallback extraction for evaluation of vanilla 8B baselines or malformed completions
-    loose_match = _LOOSE_SQL_RE.search(raw)
-    if loose_match:
+    # Fallback 1: Last explicit <sql>...</sql> block
+    loose_matches = list(_LOOSE_SQL_RE.finditer(raw))
+    if loose_matches:
+        sql_cand = _clean_sql_block(loose_matches[-1].group("sql"))
+        if sql_cand:
+            return ParsedCompletion(
+                strict_format_ok=False,
+                think_text="",
+                sql=sql_cand,
+                has_trailing_or_extra_text=True,
+                extraction_mode="loose_xml",
+            )
+
+    # Fallback 2: Unclosed <sql>... tag (truncated completion)
+    unclosed_xml = _UNCLOSED_SQL_RE.search(raw)
+    if unclosed_xml:
+        sql_cand = _clean_sql_block(unclosed_xml.group("sql"))
+        if sql_cand:
+            return ParsedCompletion(
+                strict_format_ok=False,
+                think_text="",
+                sql=sql_cand,
+                has_trailing_or_extra_text=True,
+                extraction_mode="unclosed_xml",
+            )
+
+    # Fallback 3: Last markdown fenced SQL block
+    fence_matches = list(_FENCE_SQL_RE.finditer(raw))
+    for fm in reversed(fence_matches):
+        sql_cand = _clean_sql_block(fm.group("sql"))
+        if sql_cand.upper().startswith(("SELECT", "WITH")):
+            return ParsedCompletion(
+                strict_format_ok=False,
+                think_text="",
+                sql=sql_cand,
+                has_trailing_or_extra_text=True,
+                extraction_mode="markdown_fence",
+            )
+    if fence_matches:
+        sql_cand = _clean_sql_block(fence_matches[-1].group("sql"))
+        if sql_cand:
+            return ParsedCompletion(
+                strict_format_ok=False,
+                think_text="",
+                sql=sql_cand,
+                has_trailing_or_extra_text=True,
+                extraction_mode="markdown_fence",
+            )
+
+    unclosed_fence = _UNCLOSED_FENCE_SQL_RE.search(raw)
+    if unclosed_fence:
+        sql_cand = _clean_sql_block(unclosed_fence.group("sql"))
+        if sql_cand:
+            return ParsedCompletion(
+                strict_format_ok=False,
+                think_text="",
+                sql=sql_cand,
+                has_trailing_or_extra_text=True,
+                extraction_mode="unclosed_fence",
+            )
+
+    # Fallback 4: Direct SELECT / WITH or post-</think> lenient statement recovery
+    post_think = raw.split("</think>")[-1] if "</think>" in raw.lower() else raw
+    post_think = re.sub(r"</?(?:think|sql)>", "\n", post_think, flags=re.IGNORECASE).strip()
+    if post_think.upper().startswith(("SELECT", "WITH")):
+        stmt = post_think.split(";")[0].strip()
         return ParsedCompletion(
             strict_format_ok=False,
             think_text="",
-            sql=_clean_sql_block(loose_match.group("sql")),
+            sql=_clean_sql_block(stmt),
             has_trailing_or_extra_text=True,
+            extraction_mode="lenient_regex",
         )
 
-    fence_match = _FENCE_SQL_RE.search(raw)
-    if fence_match:
-        return ParsedCompletion(
-            strict_format_ok=False,
-            think_text="",
-            sql=_clean_sql_block(fence_match.group("sql")),
-            has_trailing_or_extra_text=True,
-        )
+    stmt_matches = list(_LENIENT_SQL_STMT_RE.finditer(post_think))
+    if stmt_matches:
+        stmt = stmt_matches[-1].group("sql").split(";")[0].strip()
+        stmt = re.split(r"\n\s*\n", stmt)[0].strip()
+        cleaned = _clean_sql_block(stmt)
+        if cleaned.upper().startswith(("SELECT", "WITH")):
+            return ParsedCompletion(
+                strict_format_ok=False,
+                think_text="",
+                sql=cleaned,
+                has_trailing_or_extra_text=True,
+                extraction_mode="lenient_regex",
+            )
 
     return ParsedCompletion(
         strict_format_ok=False,
         think_text="",
-        sql=_clean_sql_block(raw) if raw.upper().startswith(("SELECT", "WITH")) else "",
+        sql="",
         has_trailing_or_extra_text=True,
+        extraction_mode="empty",
     )
 
 
@@ -145,6 +235,7 @@ def build_user_prompt(
     schema_text: str,
     question: str,
     evidence: str = "",
+    prompt_style: str = "think_xml",
 ) -> str:
     """Build the standardized user prompt for SFT, DPO, GRPO, and evaluation."""
     parts = [
@@ -153,13 +244,18 @@ def build_user_prompt(
     ]
     if evidence and evidence.strip():
         parts.extend(["", "### Domain Evidence", evidence.strip()])
+    closing = (
+        "Output ONLY the SQLite query inside ```sql ... ``` fences."
+        if prompt_style == "direct_sql"
+        else "Respond strictly with <think>...</think> followed by <sql>...</sql>."
+    )
     parts.extend(
         [
             "",
             "### Question",
             question.strip(),
             "",
-            "Respond strictly with <think>...</think> followed by <sql>...</sql>.",
+            closing,
         ]
     )
     return "\n".join(parts)
@@ -169,8 +265,23 @@ def build_chat_messages(
     schema_text: str,
     question: str,
     evidence: str = "",
+    prompt_style: str = "think_xml",
 ) -> list[dict[str, str]]:
+    sys_prompt = DIRECT_SQL_SYSTEM_PROMPT if prompt_style == "direct_sql" else SYSTEM_PROMPT
     return [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": build_user_prompt(schema_text, question, evidence)},
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": build_user_prompt(schema_text, question, evidence, prompt_style=prompt_style)},
     ]
+
+
+def extract_schema_from_messages(messages: list[dict[str, str]]) -> str:
+    """Recover serialized SQLite schema text from an existing prompt message list."""
+    user_msg = next((m["content"] for m in messages if m.get("role") == "user"), "")
+    if "### SQLite Schema\n" in user_msg:
+        body = user_msg.split("### SQLite Schema\n", 1)[1]
+    else:
+        body = user_msg
+    for marker in ("\n\n### Domain Evidence", "\n\n### Question"):
+        if marker in body:
+            return body.split(marker, 1)[0].strip()
+    return body.strip()

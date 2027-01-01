@@ -71,6 +71,7 @@ class GoldSignature:
     gold_vm_steps: int
     gold_uses_star: bool
     sample_value_tokens: tuple[str, ...]
+    set_hash: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -88,6 +89,7 @@ class GoldSignature:
             gold_vm_steps=int(data.get("gold_vm_steps", 0)),
             gold_uses_star=bool(data.get("gold_uses_star", False)),
             sample_value_tokens=tuple(data.get("sample_value_tokens", ())),
+            set_hash=str(data.get("set_hash", "")),
         )
 
 
@@ -255,6 +257,33 @@ def _hash_canonical_rows(canonical_rows: list[list[list[Any]]], ordered: bool) -
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _hash_canonical_row_set(canonical_rows: list[list[list[Any]]]) -> str:
+    """Duplicate-collapsed set hash matching official BIRD evaluation.py set(res) == set(gold)."""
+    unique_rows = sorted({json.dumps(r, separators=(",", ":"), sort_keys=True) for r in canonical_rows})
+    encoded = json.dumps(unique_rows, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def compute_execution_set_hash(exec_res: ExecutionResult, float_tol: float = 1e-4) -> str:
+    """Compute official BIRD duplicate-collapsed canonical set hash for a successful ExecutionResult."""
+    if not exec_res.ok:
+        return ""
+    canonical = _canonicalize_rows(exec_res.rows, float_tol=float_tol)
+    return _hash_canonical_row_set(canonical)
+
+
+def compute_execution_multiset_hash(
+    exec_res: ExecutionResult,
+    ordered: bool = False,
+    float_tol: float = 1e-4,
+) -> str:
+    """Compute canonical multiset (or ordered list) hash for majority voting."""
+    if not exec_res.ok:
+        return ""
+    canonical = _canonicalize_rows(exec_res.rows, float_tol=float_tol)
+    return f"{exec_res.col_count}:{exec_res.row_count}:{_hash_canonical_rows(canonical, ordered=ordered)}"
+
+
 def _extract_sample_tokens(canonical_rows: list[list[list[Any]]], max_tokens: int = 64) -> tuple[str, ...]:
     tokens: list[str] = []
     seen: set[str] = set()
@@ -388,6 +417,7 @@ def build_gold_signature(
     canonical = _canonicalize_rows(exec_res.rows, float_tol=cfg.float_tol)
     ordered_hash = _hash_canonical_rows(canonical, ordered=True)
     unordered_hash = _hash_canonical_rows(canonical, ordered=False)
+    set_hash = _hash_canonical_row_set(canonical)
     sig = GoldSignature(
         order_sensitive=ast_info.has_top_level_order_by,
         col_count=exec_res.col_count,
@@ -397,8 +427,20 @@ def build_gold_signature(
         gold_vm_steps=exec_res.vm_steps,
         gold_uses_star=ast_info.uses_select_star,
         sample_value_tokens=_extract_sample_tokens(canonical),
+        set_hash=set_hash,
     )
     return sig, exec_res
+
+
+def match_against_gold_bird_set(
+    exec_res: ExecutionResult,
+    gold_set_hash: str,
+    float_tol: float = 1e-4,
+) -> bool:
+    """Official BIRD evaluation.py set-based equivalence (set(pred_rows) == set(gold_rows))."""
+    if not exec_res.ok or not gold_set_hash:
+        return False
+    return compute_execution_set_hash(exec_res, float_tol=float_tol) == gold_set_hash
 
 
 def match_against_gold(

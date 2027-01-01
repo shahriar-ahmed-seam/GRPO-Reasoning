@@ -13,6 +13,7 @@ from verisql.verifier.sandbox import (
     execute_sql_safe,
     inspect_sql_ast,
     match_against_gold,
+    match_against_gold_bird_set,
 )
 
 
@@ -118,3 +119,18 @@ def test_order_sensitive_vs_unordered_and_float_tolerance(sample_db: Path) -> No
     approx_res = execute_sql_safe(sample_db, "SELECT 125000.00001 FROM employees LIMIT 1")
     exact_f, _ = match_against_gold(approx_res, gold_avg, float_tol=1e-4)
     assert exact_f
+
+
+def test_bird_set_vs_multiset_equivalence(sample_db: Path) -> None:
+    cfg = SandboxConfig(max_workers=1, float_tol=1e-4)
+    # Gold uses DISTINCT (2 unique dept_ids: 1, 2)
+    gold_distinct, _ = build_gold_signature(sample_db, "SELECT DISTINCT dept_id FROM employees", cfg)
+    assert gold_distinct is not None and gold_distinct.set_hash
+
+    # Candidate omits DISTINCT (returns 1, 1, 2 -> 3 rows)
+    dup_res = execute_sql_safe(sample_db, "SELECT dept_id FROM employees")
+    strict_exact, _ = match_against_gold(dup_res, gold_distinct)
+    bird_set_exact = match_against_gold_bird_set(dup_res, gold_distinct.set_hash)
+
+    assert not strict_exact  # Strict multiset rejects 3 rows vs 2 rows
+    assert bird_set_exact  # Official BIRD set(res) == set(gold) accepts identical unique row set

@@ -122,9 +122,13 @@ def cmd_eval(
     model: str = typer.Option("Qwen/Qwen2.5-Coder-3B-Instruct", help="Model ID or Ollama tag."),
     label: str | None = typer.Option(None, help="Display label for leaderboard."),
     adapter: str | None = typer.Option(None, help="Optional LoRA adapter directory (for vllm backend)."),
-    k: int = typer.Option(1, help="Number of samples per prompt (EX@k)."),
+    k: int = typer.Option(1, help="Number of samples per prompt (EX@k / Maj@k)."),
+    max_tokens: int = typer.Option(512, help="Max generated tokens per completion."),
     limit: int | None = typer.Option(None, help="Evaluate only the first N prompts."),
     quantization: str | None = typer.Option(None, help="Optional vLLM quantization (e.g. bitsandbytes)."),
+    strip_evidence: bool = typer.Option(False, help="Omit BIRD external knowledge evidence hints from prompts."),
+    prompt_style: str = typer.Option("think_xml", help="Prompt contract: think_xml | direct_sql."),
+    merge_lora: bool = typer.Option(False, help="Merge LoRA adapter into fp16 weights prior to vLLM inference."),
     output: Path | None = typer.Option(None, help="Write JSON eval report to this path."),
 ) -> None:
     """Evaluate a checkpoint, GGUF model, or 8B API baseline on held-out SQLite queries."""
@@ -138,9 +142,13 @@ def cmd_eval(
         label=label,
         adapter_path=adapter,
         k=k,
+        max_tokens=max_tokens,
         limit=limit,
         quantization=quantization,
         output_path=output,
+        strip_evidence=strip_evidence,
+        prompt_style=prompt_style,
+        merge_lora=merge_lora,
     )
     console.print_json(data={"label": report["label"], "metrics": report["metrics"], "by_difficulty": report["by_difficulty"]})
 

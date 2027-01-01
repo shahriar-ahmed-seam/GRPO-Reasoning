@@ -1,0 +1,46 @@
+run_id: run_4_drgrpo_shaped_s101
+seed: 101
+method: grpo
+description: "Multi-Seed Stability Replication (Seed 101): Dr.GRPO + Shaped SQL rewards (beta=0.001)"
+
+reward:
+  mode: shaped
+  weights:
+    format_pass: 0.15
+    format_fail: -0.50
+    ast_valid: 0.10
+    schema_grounded: 0.10
+    exec_ok: 0.20
+    exec_fail: -0.10
+    sig_col_arity: 0.10
+    sig_non_empty: 0.05
+    sig_row_sim: 0.10
+    exact_match: 1.25
+    efficiency_max: 0.15
+
+training:
+  dataset_split: grpo_train.jsonl
+  loss_type: dr_grpo
+  beta: 0.001
+  scale_rewards: false
+  epsilon: 0.2
+  num_generations: 6
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 6
+  max_prompt_length: 2048
+  max_completion_length: 768
+  temperature: 0.8
+  top_p: 0.95
+  top_k: 512
+  learning_rate: 5.0e-6
+  warmup_ratio: 0.05
+  lr_scheduler_type: cosine
+  max_steps: 900
+  max_grad_norm: 0.5
+  fp16: true
+  bf16: false
+  optim: paged_adamw_8bit
+  use_vllm: true
+  vllm_mode: colocate
+  logging_steps: 1
+  save_steps: 150

@@ -42,15 +42,39 @@ def test_all_five_ablation_configs_load_and_differ_as_planned() -> None:
         assert gen_bs % cfg.training["num_generations"] == 0
         assert cfg.training["top_k"] > 0
 
+    # Verify single-factor factorial de-confounding controls at fixed beta = 0.001
+    c3b = load_run_config(REPO_ROOT / "configs/run_3b_grpo_shaped.yaml")
+    c4b = load_run_config(REPO_ROOT / "configs/run_4b_drgrpo_sparse.yaml")
+    c5b = load_run_config(REPO_ROOT / "configs/run_5b_dapo_lowkl.yaml")
+    assert c3b.training["beta"] == c4.training["beta"] == 0.001 and c3b.reward.mode == "shaped" and c3b.training["loss_type"] == "grpo"
+    assert c4b.training["beta"] == c4.training["beta"] == 0.001 and c4b.reward.mode == "sparse" and c4b.training["loss_type"] == "dr_grpo"
+    assert c5b.training["beta"] == c4.training["beta"] == 0.001 and c5b.reward.mode == "shaped" and c5b.training["loss_type"] == "dapo"
+    assert load_run_config(REPO_ROOT / "configs/run_4_drgrpo_shaped_s101.yaml").seed == 101
+    assert load_run_config(REPO_ROOT / "configs/run_4_drgrpo_shaped_s202.yaml").seed == 202
+
 
 def test_prompt_parser_strict_vs_loose() -> None:
     good = parse_completion("<think>Join tables.</think>\n<sql>SELECT name FROM employees</sql>")
     assert good.strict_format_ok
+    assert good.extraction_mode == "strict_xml"
     assert good.sql == "SELECT name FROM employees"
 
     fenced = parse_completion("Sure! ```sql\nSELECT name FROM employees\n```")
     assert not fenced.strict_format_ok
+    assert fenced.extraction_mode == "markdown_fence"
     assert fenced.sql == "SELECT name FROM employees"
+
+    # Untuned baseline writing <think>...</think> followed by bare SELECT without <sql> tags
+    lenient = parse_completion("<think>We only need employee names.</think>\nSELECT name FROM employees;")
+    assert not lenient.strict_format_ok
+    assert lenient.extraction_mode == "lenient_regex"
+    assert lenient.sql == "SELECT name FROM employees"
+
+    # Truncated <sql> tag at max_tokens limit
+    unclosed = parse_completion("<think>Long trace...</think>\n<sql>\nSELECT COUNT(*) FROM employees")
+    assert not unclosed.strict_format_ok
+    assert unclosed.extraction_mode == "unclosed_xml"
+    assert unclosed.sql == "SELECT COUNT(*) FROM employees"
 
 
 def test_end_to_end_synthetic_prep_curate_and_gold_eval(tmp_path: Path) -> None:

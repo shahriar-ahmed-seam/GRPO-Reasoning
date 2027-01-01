@@ -75,6 +75,10 @@ def _download_spider_databases(cache_dir: Path) -> Path:
 
 
 BIRD_MINIDEV_URL = "https://bird-bench.oss-cn-beijing.aliyuncs.com/minidev.zip"
+BIRD_FULLDEV_URL = "https://bird-bench.oss-cn-beijing.aliyuncs.com/dev.zip"
+SPIDER_DK_URL = "https://raw.githubusercontent.com/ygan/Spider-DK/master/Spider-DK.json"
+SPIDER_SYN_URL = "https://raw.githubusercontent.com/ygan/Spider-Syn/master/Spider-Syn/dev.json"
+SPIDER_REALISTIC_URL = "https://huggingface.co/datasets/aherntech/spider-realistic/resolve/main/dev.json"
 
 
 def _download_bird_minidev(cache_dir: Path) -> tuple[Path, Path]:
@@ -165,14 +169,15 @@ def _load_bird_json_examples(
         db_file = _locate_db_file([db_root], db_id)
         if db_file is None:
             continue
+        qid = row.get("question_id", idx)
         out.append(
             RawSQLExample(
-                example_id=f"{source_tag}_{row.get('question_id', idx)}",
+                example_id=f"{source_tag}_{idx:05d}_q{qid}",
                 source=source_tag,
                 db_id=db_id,
                 db_path=db_file,
                 question=row["question"],
-                gold_sql=row["SQL"],
+                gold_sql=row.get("SQL") or row.get("query") or "",
                 evidence=row.get("evidence", ""),
                 difficulty=row.get("difficulty", "moderate"),
             )
@@ -188,13 +193,19 @@ def _process_examples(
     max_cell_chars: int,
     sandbox_cfg: SandboxConfig,
     schema_cache: dict[str, dict[str, Any]],
+    unfiltered_eval: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     records: list[dict[str, Any]] = []
     stats = {"total": len(examples), "kept": 0, "skipped_size": 0, "skipped_gold_exec": 0}
     max_bytes = max_db_size_mb * 1024 * 1024
+    eff_sandbox = (
+        SandboxConfig(max_workers=sandbox_cfg.max_workers, max_vm_steps=100_000_000, timeout_seconds=30.0)
+        if unfiltered_eval
+        else sandbox_cfg
+    )
 
     for ex in tqdm(examples, desc=f"Indexing {examples[0].source if examples else 'empty'}"):
-        if ex.db_path.stat().st_size > max_bytes:
+        if not unfiltered_eval and ex.db_path.stat().st_size > max_bytes:
             stats["skipped_size"] += 1
             continue
 
@@ -217,10 +228,24 @@ def _process_examples(
 
         schema_info = schema_cache[rel_db]
         ast_info = inspect_sql_ast(ex.gold_sql, allowed_tables=schema_info["tables"])
-        gold_sig, exec_res = build_gold_signature(dst_db, ex.gold_sql, sandbox_cfg=sandbox_cfg)
-        if gold_sig is None or not exec_res.ok or not ast_info.is_valid_sql:
+        gold_sig, exec_res = build_gold_signature(dst_db, ex.gold_sql, sandbox_cfg=eff_sandbox)
+        if not unfiltered_eval and (gold_sig is None or not exec_res.ok or not ast_info.is_valid_sql):
             stats["skipped_gold_exec"] += 1
             continue
+        if gold_sig is None:
+            from verisql.verifier.sandbox import GoldSignature
+
+            gold_sig = GoldSignature(
+                order_sensitive=False,
+                col_count=0,
+                row_count=0,
+                result_hash="UNEXECUTABLE_GOLD",
+                unordered_hash="UNEXECUTABLE_GOLD",
+                gold_vm_steps=0,
+                gold_uses_star=False,
+                sample_value_tokens=(),
+                set_hash="UNEXECUTABLE_GOLD",
+            )
 
         # Infer hardness bucket if not explicitly labeled (Spider lacks difficulty tag)
         difficulty = ex.difficulty
@@ -552,3 +577,142 @@ def build_bundle(
     (bundle_dir / "bundle_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     console.print(f"[green]Bundle built successfully at {bundle_dir}[/green]")
     return manifest
+
+
+def build_full_bird_dev_eval(
+    cache_dir: str | Path = "/tmp/bird_fulldev_cache",
+    output_dir: str | Path = "/tmp/bird_fulldev_bundle",
+) -> Path:
+    """Download and index the complete unmodified official BIRD-Dev split (n = 1,534, 11 DBs)."""
+    cdir = Path(cache_dir)
+    odir = Path(output_dir)
+    out_jsonl = odir / "eval_bird_dev_1534.jsonl"
+    if out_jsonl.exists() and out_jsonl.stat().st_size > 100_000:
+        return out_jsonl
+
+    extract_root = cdir / "bird_dev_raw"
+    marker = extract_root / ".extracted_all"
+    zip_path = cdir / "dev.zip"
+    if not marker.exists():
+        cdir.mkdir(parents=True, exist_ok=True)
+        if not zip_path.exists():
+            console.print(f"[cyan]Downloading official BIRD-Dev archive ({BIRD_FULLDEV_URL})...[/cyan]")
+            urllib.request.urlretrieve(BIRD_FULLDEV_URL, zip_path)
+        extract_root.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extractall(extract_root)
+        # Extract nested dev_databases.zip inside dev_20240627/
+        for nested_zip in sorted(extract_root.rglob("*.zip")):
+            console.print(f"[cyan]Extracting nested archive {nested_zip.name}...[/cyan]")
+            with zipfile.ZipFile(nested_zip, "r") as nzf:
+                nzf.extractall(nested_zip.parent)
+        marker.write_text("ok", encoding="utf-8")
+
+    dev_jsons = [
+        p
+        for p in sorted(extract_root.rglob("dev.json"))
+        if "__MACOSX" not in str(p) and not p.name.startswith(".")
+    ]
+    if not dev_jsons:
+        raise FileNotFoundError(f"dev.json not found inside {extract_root}")
+    json_path = dev_jsons[0]
+    db_dirs = [p for p in sorted(extract_root.rglob("dev_databases")) if p.is_dir() and "__MACOSX" not in str(p)]
+    db_root = db_dirs[0] if db_dirs else json_path.parent
+
+    raw_examples = _load_bird_json_examples(json_path, db_root, "bird_dev")
+    odir.mkdir(parents=True, exist_ok=True)
+    schema_cache: dict[str, dict[str, Any]] = {}
+    heavy_cfg = SandboxConfig(max_workers=4, max_vm_steps=100_000_000, timeout_seconds=30.0)
+    recs, stats = _process_examples(
+        raw_examples,
+        odir,
+        max_db_size_mb=10_000,
+        sample_rows=2,
+        max_cell_chars=48,
+        sandbox_cfg=heavy_cfg,
+        schema_cache=schema_cache,
+        unfiltered_eval=True,
+    )
+    _write_jsonl(out_jsonl, recs)
+    (odir / "bird_dev_1534_manifest.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
+    console.print(f"[green]Indexed official BIRD-Dev: {stats} -> {out_jsonl}[/green]")
+    return out_jsonl
+
+
+def build_spider_full_and_ood_evals(
+    cache_dir: str | Path = "/tmp/spider_ood_cache",
+    output_dir: str | Path = "/tmp/spider_ood_bundle",
+) -> dict[str, Path]:
+    """Download and index unfiltered Spider-Dev (1,034) plus Spider-DK (535), Spider-Syn (1,034), and Spider-Realistic (508)."""
+    cdir = Path(cache_dir)
+    odir = Path(output_dir)
+    odir.mkdir(parents=True, exist_ok=True)
+    cdir.mkdir(parents=True, exist_ok=True)
+
+    spider_root = _download_spider_databases(cdir)
+    _, spider_dev_raw = _load_spider_examples(spider_root)
+    search_roots = [spider_root, spider_root / "spider_data"]
+
+    schema_cache: dict[str, dict[str, Any]] = {}
+    heavy_cfg = SandboxConfig(max_workers=4, max_vm_steps=100_000_000, timeout_seconds=30.0)
+
+    outputs: dict[str, Path] = {}
+    dev1034_path = odir / "eval_spider_dev_1034.jsonl"
+    dev_recs, dev_stats = _process_examples(
+        spider_dev_raw,
+        odir,
+        max_db_size_mb=10_000,
+        sample_rows=2,
+        max_cell_chars=48,
+        sandbox_cfg=heavy_cfg,
+        schema_cache=schema_cache,
+        unfiltered_eval=True,
+    )
+    _write_jsonl(dev1034_path, dev_recs)
+    outputs["spider1034"] = dev1034_path
+    console.print(f"[green]Indexed unfiltered Spider-Dev (1,034): {dev_stats}[/green]")
+
+    ood_specs = [
+        ("spider_dk", SPIDER_DK_URL, "question"),
+        ("spider_syn", SPIDER_SYN_URL, "SpiderSynQuestion"),
+        ("spider_realistic", SPIDER_REALISTIC_URL, "question"),
+    ]
+    for tag, url, q_key in ood_specs:
+        raw_json_file = cdir / f"{tag}.json"
+        if not raw_json_file.exists():
+            urllib.request.urlretrieve(url, raw_json_file)
+        items = json.loads(raw_json_file.read_text(encoding="utf-8"))
+        examples: list[RawSQLExample] = []
+        for idx, row in enumerate(items):
+            db_id = row["db_id"]
+            db_file = _locate_db_file(search_roots, db_id)
+            if db_file is None:
+                continue
+            examples.append(
+                RawSQLExample(
+                    example_id=f"{tag}_{idx:05d}",
+                    source="spider_ood",
+                    db_id=db_id,
+                    db_path=db_file,
+                    question=row[q_key],
+                    gold_sql=row["query"],
+                    evidence="",
+                    difficulty="unknown",
+                )
+            )
+        out_p = odir / f"eval_{tag}.jsonl"
+        recs, st = _process_examples(
+            examples,
+            odir,
+            max_db_size_mb=10_000,
+            sample_rows=2,
+            max_cell_chars=48,
+            sandbox_cfg=heavy_cfg,
+            schema_cache=schema_cache,
+            unfiltered_eval=True,
+        )
+        _write_jsonl(out_p, recs)
+        outputs[tag] = out_p
+        console.print(f"[green]Indexed {tag}: {st}[/green]")
+
+    return outputs

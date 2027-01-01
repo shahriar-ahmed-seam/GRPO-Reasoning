@@ -1,0 +1,21 @@
+{
+  "id": "shahriarahmedseam/verisql-wave6-bird500-passk",
+  "title": "verisql-wave6-bird500-passk",
+  "code_file": "notebook.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "shahriarahmedseam/verisql-sqlite-bundle",
+    "shahriarahmedseam/verisql-wave1-adapters"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "shahriarahmedseam/verisql-wave2-drgrpo-sparse",
+    "shahriarahmedseam/verisql-wave3-dapo-highkl"
+  ],
+  "model_sources": []
+}

@@ -120,6 +120,7 @@ class RewardWeights(BaseModel):
 
 class RewardConfig(BaseModel):
     mode: Literal["sparse", "shaped"] = "shaped"
+    require_schema_grounding: bool = True
     weights: RewardWeights = Field(default_factory=RewardWeights)
 
 

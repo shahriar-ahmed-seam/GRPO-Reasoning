@@ -97,3 +97,31 @@ def test_sparse_mode_only_rewards_format_and_exact_match(tmp_path: Path) -> None
     near_miss, exact = scores
     assert near_miss.r_ast == 0.0 and near_miss.r_exec == 0.0 and near_miss.r_sig == 0.0
     assert exact.exact_match and exact.total > near_miss.total + 1.0
+
+
+def test_nogate_ablation_allows_select_1_reward_hacking(tmp_path: Path) -> None:
+    bundle_dir = tmp_path / "bundle"
+    build_synthetic_smoke_bundle(bundle_dir)
+    import json
+
+    row = json.loads((bundle_dir / "master_train.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    gated = VeriSQLRewardEngine(
+        reward_cfg=RewardConfig(mode="shaped", require_schema_grounding=True),
+        sandbox_cfg=SandboxConfig(max_workers=1),
+        db_root=bundle_dir,
+    )
+    ungated = VeriSQLRewardEngine(
+        reward_cfg=RewardConfig(mode="shaped", require_schema_grounding=False),
+        sandbox_cfg=SandboxConfig(max_workers=1),
+        db_root=bundle_dir,
+    )
+    try:
+        hack = [_make_completion("SELECT 1, 2")]
+        s_gated = gated.score_batch(hack, [row["db_rel_path"]], [row["allowed_tables"]], [row["gold_signature"]])[0]
+        s_ungated = ungated.score_batch(hack, [row["db_rel_path"]], [row["allowed_tables"]], [row["gold_signature"]])[0]
+    finally:
+        gated.close()
+        ungated.close()
+
+    assert s_gated.r_exec == 0.0 and s_gated.r_sig == 0.0
+    assert s_ungated.r_exec > 0.0 and s_ungated.r_sig > 0.0 and s_ungated.total > s_gated.total + 0.3

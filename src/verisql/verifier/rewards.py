@@ -81,7 +81,7 @@ class VeriSQLRewardEngine:
             for p, tables in zip(parsed_list, allowed_tables_list, strict=True)
         ]
 
-        # Only execute queries that pass strict format AND valid read-only schema-grounded AST
+        # Execute queries that pass strict format AND valid read-only AST (+ schema grounding unless disabled)
         exec_indices: list[int] = []
         exec_tasks: list[tuple[Path, str]] = []
         for idx, (parsed, ast_info, rel_db) in enumerate(zip(parsed_list, ast_list, db_rel_paths, strict=True)):
@@ -89,7 +89,11 @@ class VeriSQLRewardEngine:
                 parsed.strict_format_ok
                 and ast_info.is_valid_sql
                 and ast_info.is_read_only
-                and (ast_info.schema_grounded or self.reward_cfg.mode == "sparse")
+                and (
+                    ast_info.schema_grounded
+                    or self.reward_cfg.mode == "sparse"
+                    or not self.reward_cfg.require_schema_grounding
+                )
             )
             if should_exec:
                 db_path = Path(rel_db)
@@ -166,7 +170,10 @@ class VeriSQLRewardEngine:
                     r_ast += w.schema_grounded
 
             # Anti-reward-hacking gate: queries like `SELECT 1;` have schema_grounded == False
-            if not (ast_info.is_valid_sql and ast_info.is_read_only and ast_info.schema_grounded):
+            gate_ok = ast_info.is_valid_sql and ast_info.is_read_only and (
+                ast_info.schema_grounded or not self.reward_cfg.require_schema_grounding
+            )
+            if not gate_ok:
                 total = r_fmt + r_ast
                 breakdowns.append(
                     RewardBreakdown(
@@ -178,7 +185,7 @@ class VeriSQLRewardEngine:
                         r_match=0.0,
                         r_eff=0.0,
                         strict_format_ok=True,
-                        schema_grounded=False,
+                        schema_grounded=ast_info.schema_grounded,
                         exec_ok=False,
                         exact_match=False,
                         timed_out=False,
@@ -200,7 +207,7 @@ class VeriSQLRewardEngine:
                         r_match=0.0,
                         r_eff=0.0,
                         strict_format_ok=True,
-                        schema_grounded=True,
+                        schema_grounded=ast_info.schema_grounded,
                         exec_ok=False,
                         exact_match=False,
                         timed_out=bool(exec_res and exec_res.timed_out),
@@ -251,7 +258,7 @@ class VeriSQLRewardEngine:
                     r_match=r_match,
                     r_eff=r_eff,
                     strict_format_ok=True,
-                    schema_grounded=True,
+                    schema_grounded=ast_info.schema_grounded,
                     exec_ok=True,
                     exact_match=exact,
                     timed_out=False,
@@ -263,15 +270,27 @@ class VeriSQLRewardEngine:
         return breakdowns
 
     def _maybe_log_metrics(self, breakdowns: list[RewardBreakdown]) -> None:
-        if not self.log_to_wandb or not breakdowns:
+        if not breakdowns:
+            return
+        self._step_counter += 1
+        n = len(breakdowns)
+        if self._step_counter % 25 == 0:
+            print(
+                f"[verisql_telemetry batch={self._step_counter}] "
+                f"fmt={sum(b.strict_format_ok for b in breakdowns)/n:.3f} "
+                f"grounded={sum(b.schema_grounded for b in breakdowns)/n:.3f} "
+                f"exec_ok={sum(b.exec_ok for b in breakdowns)/n:.3f} "
+                f"exact={sum(b.exact_match for b in breakdowns)/n:.3f} "
+                f"reward={sum(b.total for b in breakdowns)/n:.3f}",
+                flush=True,
+            )
+        if not self.log_to_wandb:
             return
         try:
             import wandb
 
             if wandb.run is None:
                 return
-            n = len(breakdowns)
-            self._step_counter += 1
             wandb.log(
                 {
                     "verisql_reward/total": sum(b.total for b in breakdowns) / n,

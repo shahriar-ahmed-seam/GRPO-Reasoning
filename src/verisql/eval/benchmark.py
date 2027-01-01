@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from collections import defaultdict
@@ -20,6 +21,13 @@ from verisql.verifier.sandbox import GoldSignature, SQLiteSandboxPool, match_aga
 
 console = Console()
 BackendType = Literal["vllm", "ollama", "openai", "gold"]
+
+
+def unbiased_pass_at_k(n: int, c: int, m: int) -> float:
+    """Exact unbiased Chen et al. (Codex) pass@m estimator from n samples with c successes."""
+    if n - c < m:
+        return 1.0
+    return 1.0 - (math.comb(n - c, m) / math.comb(n, m))
 
 
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -203,8 +211,8 @@ def evaluate_split(
 
     sandbox_cfg = SandboxConfig(
         max_workers=1 if len(records) <= 20 else 4,
-        max_vm_steps=6_000_000,
-        timeout_seconds=5.0,
+        max_vm_steps=20_000_000,
+        timeout_seconds=10.0,
     )
     pool = SQLiteSandboxPool(sandbox_cfg)
 
@@ -232,6 +240,7 @@ def evaluate_split(
     total_exk = 0
     total_exec_ok = 0
     total_fmt_ok = 0
+    pass_counts: list[int] = []
 
     for row_idx, row in enumerate(records):
         gold = GoldSignature.from_dict(row["gold_signature"])
@@ -242,8 +251,10 @@ def evaluate_split(
             match_against_gold(exec_res, gold, float_tol=sandbox_cfg.float_tol)[0]
             for _, exec_res in cands
         ]
+        c_success = sum(int(x) for x in cand_matches)
+        pass_counts.append(c_success)
         ex1 = int(cand_matches[0])
-        exk = int(any(cand_matches))
+        exk = int(c_success > 0)
         exec_ok = int(first_exec.ok)
         fmt_ok = int(first_parsed.strict_format_ok)
 
@@ -271,6 +282,7 @@ def evaluate_split(
                 "complexity_score": row.get("complexity_score", 0),
                 "ex1": bool(ex1),
                 "exk": bool(exk),
+                "num_correct": c_success,
                 "exec_ok": bool(exec_ok),
                 "strict_format_ok": bool(fmt_ok),
                 "pred_sql": first_parsed.sql,
@@ -283,6 +295,11 @@ def evaluate_split(
     n = len(records)
     sorted_lat = sorted(latencies)
     median_lat = sorted_lat[n // 2] if sorted_lat else 0.0
+    pass_curve = {
+        f"pass@{m}": round(sum(unbiased_pass_at_k(k, c, m) for c in pass_counts) / n, 4)
+        for m in (1, 2, 4, 8, 16)
+        if m <= k
+    }
 
     report = {
         "label": label or f"{backend}:{model_name}",
@@ -295,6 +312,7 @@ def evaluate_split(
         "metrics": {
             "ex_at_1": round(total_ex1 / n, 4),
             f"ex_at_{k}": round(total_exk / n, 4),
+            "pass_at_k": pass_curve,
             "valid_sql_rate": round(total_exec_ok / n, 4),
             "strict_format_rate": round(total_fmt_ok / n, 4),
             "multi_join_ex_at_1": round(multi_join["ex1"] / multi_join["n"], 4) if multi_join["n"] else None,

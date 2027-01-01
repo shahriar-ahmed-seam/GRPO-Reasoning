@@ -1,0 +1,3 @@
+Timestamp: 2027-01-01T18:59:00+06:00
+Skill: literature-search-arxiv
+Notice: User has been notified to review arXiv API Terms of Use at https://info.arxiv.org/help/api/index.html and to verify individual licenses of any retrieved arXiv papers for usage restrictions.

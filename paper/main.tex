@@ -1,6 +1,15 @@
-\documentclass[10pt,twocolumn]{article}
+\documentclass[11pt]{article}
 
-\usepackage[margin=0.72in]{geometry}
+\newif\ifanonymous
+\ifdefined\BuildAnonymous
+  \anonymoustrue
+\else
+  \anonymousfalse
+\fi
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1.0in]{geometry}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -10,242 +19,334 @@
 \usepackage{enumitem}
 \usepackage{listings}
 \usepackage{caption}
+\usepackage{placeins}
 \usepackage{microtype}
 \usepackage[numbers,sort&compress]{natbib}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt}
+\setlength{\emergencystretch}{2.5em}
+\captionsetup{font=small,labelfont=bf,skip=6pt}
 
 \hypersetup{
   colorlinks=true,
   linkcolor=blue!60!black,
   citecolor=blue!60!black,
-  urlcolor=blue!60!black
+  urlcolor=blue!60!black,
+  pdftitle={VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning},
+  pdfauthor={\ifanonymous Anonymous Authors\else Shahriar Ahmed Seam\fi}
 }
 
 \lstset{
-  basicstyle=\ttfamily\scriptsize,
+  basicstyle=\ttfamily\footnotesize,
   breaklines=true,
   frame=single,
-  backgroundcolor=\color{gray!8},
+  backgroundcolor=\color{gray!6},
   rulecolor=\color{gray!35},
   keywordstyle=\bfseries\color{blue!65!black},
   language=SQL
 }
 
-\title{\textbf{VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning — Why Shaped Dr.GRPO Generalizes Beyond SFT and Offline DPO}}
-
-\author{
-  Shahriar Ahmed Seam\\
-  \textit{Independent ML Systems Research}\\
-  \texttt{https://github.com/shahriar-ahmed-seam/GRPO-Reasoning}
-}
-
-\date{January 2027}
-
 \begin{document}
-\maketitle
+
+% --- TMLR-style Clean Single-Column Header Block ---
+\noindent\rule{\textwidth}{1.5pt}
+\vspace{4pt}
+\begin{center}
+  {\LARGE\bfseries VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning --- Schema-Grounded Shaping, SFT Entropy Collapse, and Zero-Shot Enterprise Transfer\par}
+  \vspace{10pt}
+  \ifanonymous
+    {\large\bfseries Anonymous Authors}\\[3pt]
+    {\normalsize Paper under double-blind peer review}\\[2pt]
+    {\small\texttt{https://anonymous.4open.science/r/VeriSQL-3B}}
+  \else
+    {\large\bfseries Shahriar Ahmed Seam}\\[3pt]
+    {\normalsize Independent Machine Learning Systems Research, Dhaka, Bangladesh}\\[2pt]
+    {\small\texttt{https://github.com/shahriar-ahmed-seam/GRPO-Reasoning}}
+  \fi
+\end{center}
+\vspace{2pt}
+\noindent\rule{\textwidth}{0.8pt}
+\vspace{8pt}
 
 \begin{abstract}
-Small language models (SLMs, $\le 3$B parameters) are attractive for privacy-preserving, low-latency database interfaces, yet reliably translating natural language into multi-join executable SQL remains challenging under severe parameter and compute constraints. While recent large-scale Text-to-SQL reinforcement learning (RL) studies advocate sparse binary execution rewards at 7B--32B scale, it remains unclear how supervised fine-tuning (SFT), offline preference optimization (DPO), sparse GRPO, length-unbiased Dr.GRPO, and high-KL DAPO compare under identical compute budgets on compact 3B models—particularly under out-of-distribution (OOD) enterprise schema shift. We introduce \textbf{VeriSQL-3B}, an open-source, deterministic SQLite execution-verified RL framework built on a read-only virtual-machine (VM) opcode-bounded sandbox and an anti-reward-hacking, AST schema-grounded hierarchical reward function. Across a controlled 5-way post-training ablation of \texttt{Qwen2.5-Coder-3B-Instruct} evaluated on 1,360 unseen queries spanning \textbf{Spider-Dev} (1,026 in-distribution queries) and \textbf{BIRD Mini-Dev} (334 zero-shot OOD real-world queries), we report three statistically validated findings: (1) \emph{SFT memorizes while execution-verified RL generalizes}: SFT achieves the highest in-domain Spider accuracy (72.1\% EX@1, outperforming vanilla \texttt{Qwen2.5-7B} at 65.6\%, $p = 9.15 \times 10^{-5}$), but collapses on zero-shot OOD BIRD (24.6\% overall; 8.2\% Challenging), whereas shaped Dr.GRPO achieves the top 3B OOD accuracy (29.0\% overall; 15.1\% Challenging, nearly $2\times$ SFT and matching \texttt{Qwen2.5-7B}); (2) \emph{at 3B scale, schema-grounded reward shaping beats sparse binary GRPO} on both Spider (64.4\% vs.\ 62.1\%, exact McNemar $p = 0.029$) and BIRD (29.0\% vs.\ 27.8\%) by cutting zero-variance dead prompt groups from 43\% to 29\%; and (3) \emph{both shaped Dr.GRPO and SFT compact 3B specialists decisively outperform vanilla \texttt{Llama-3.1-8B-Instruct}} across Spider (+17.6 to +25.3 pp, $p < 10^{-21}$) and BIRD (+8.4 pp for Dr.GRPO, $p = 0.0011$) at $5$--$10\times$ lower median inference latency.
+\noindent Small language models (SLMs, $\le 3$B parameters) are attractive for privacy-preserving, sub-second database interfaces on commodity laptops and browser WebGPU runtimes, yet reliably synthesizing multi-join executable SQL under zero-shot schema shift remains challenging. While recent 2025--2026 Text-to-SQL reinforcement learning with verifiable rewards (RLVR) pipelines train in-domain on enterprise schemas or millions of synthetic queries across $8\times 80$\,GB GPU clusters with multi-sample voting, little is known about how supervised fine-tuning (SFT), offline Direct Preference Optimization (DPO), sparse binary GRPO, length-unbiased Dr.GRPO, asymmetric-clipping DAPO, and cold-start SFT$\to$RL transfer \emph{zero-shot} from clean academic schemas (Spider) to noisy real-world enterprise schemas (BIRD) under commodity dual-T4 QLoRA constraints. We present \textbf{VeriSQL-3B}, an open-source execution-verified RL system featuring (i) a CUDA/vLLM-safe, read-only immutable SQLite sandbox bounded by deterministic virtual-machine (VM) opcode budgets (\texttt{set\_progress\_handler}) inside a GIL-releasing thread pool, and (ii) a \texttt{sqlglot} AST schema-grounded hierarchical reward that blocks trivial \texttt{SELECT 1;} reward hacking while supplying dense partial-execution signals. Evaluating nine models---six \texttt{Qwen2.5-Coder-3B-Instruct} post-training variants and three untuned 3B--8B baselines---on 1,360 held-out queries across unseen \textbf{Spider-Dev} ($n=1{,}026$) and zero-shot \textbf{BIRD Mini-Dev} ($n=334$, with official domain evidence hints), we establish four empirical findings: (1) \emph{in-domain vs.\ zero-shot OOD crossover}: 2-epoch SFT achieves the highest in-domain Spider accuracy (72.1\% EX@1, outperforming 4-bit \texttt{Qwen2.5-7B} at 65.6\%, exact McNemar $p = 9.2\times 10^{-5}$), but stalls on zero-shot BIRD (28.7\% official BIRD set EX@1; 11.0\% Challenging), whereas online shaped Dr.GRPO ($\beta=0.001$) achieves the top 3B zero-shot BIRD accuracy (\textbf{33.8\%} set EX@1, $+5.1$\,pp over SFT at raw McNemar $p = 0.0430$, $+5.7$\,pp over Base-3B at $p = 0.0079$, and \textbf{19.2\%} Challenging, matching \texttt{Qwen2.5-7B}); (2) \emph{2-epoch SFT entropy collapse traps cold-start RL}: initializing Dr.GRPO from a 2-epoch SFT checkpoint (\textbf{Run 6}) reveals that template SFT collapses policy token entropy from $0.266 \to 0.040$ ($98.9\%$ token accuracy), restricting subsequent RL exploration ($29.9\%$ BIRD set EX@1); (3) \emph{dead-group mitigation and KL sensitivity}: shaped Dr.GRPO ($\beta=0.001$) reduces zero-variance dead prompt groups ($\sigma_R = 0$) from 43\% to 29\% relative to sparse GRPO ($\beta=0.004$) while compressing reasoning traces ($271 \to 175$ tokens), whereas $40\times$ stronger KL anchoring ($\beta=0.04$ in DAPO-HighKL) freezes trace length ($\sim 280$ tokens) and degrades accuracy by $-8.2$\,pp on Spider ($p = 4.5\times 10^{-11}$); and (4) \emph{compact 3B specialists outperform untuned \texttt{Llama-3.1-8B-Instruct}} on both Spider ($+17.6$\,pp, $p = 8.0\times 10^{-22}$) and BIRD ($+8.4$\,pp, $p = 0.0018$) at $8.0$--$9.7\times$ lower median latency, deploying locally as a 1.8\,GB \texttt{Q4\_K\_M} GGUF.
 \end{abstract}
 
 \section{Introduction}
+\label{sec:intro}
 
-Natural-language interfaces to relational databases (Text-to-SQL) unlock self-service analytics for non-technical users, yet deploying frontier proprietary models directly over sensitive internal databases raises cost, latency, and data-residency concerns. Compact open-weight models in the 1.5B--3B parameter regime—quantizable to under 2\,GB in \texttt{Q4\_K\_M} GGUF format—can execute locally on commodity laptops and browser WebGPU runtimes, provided their multi-table reasoning and execution fidelity approach or exceed larger 7B--8B general-purpose models.
+Natural-language interfaces to relational databases (Text-to-SQL) enable self-service analytics over operational data stores~\cite{yu2018spider,li2023bird,gao2023dailsql}, yet routing internal enterprise schemas and sample rows to proprietary cloud APIs introduces recurring cost, tail latency, and data-residency risks. Compact open-weight code models in the 1.5B--3B parameter class~\cite{hui2024qwen25coder,grattafiori2024llama3}---quantizable below 2\,GB in 4-bit GGUF format---can run entirely on client CPUs or browser WebGPU engines alongside embedded WebAssembly databases, provided their multi-join relational reasoning and schema fidelity can be elevated without expensive cluster-scale training.
 
-Recent breakthroughs in verifiable-reward reinforcement learning (RLVR), notably Group Relative Policy Optimization (GRPO)~\cite{shao2024deepseekmath} and DeepSeek-R1~\cite{deepseekai2025r1}, demonstrated that optimizing language models directly against deterministic checkers elicits structured reasoning without requiring a separate learned critic network. Follow-up analyses revealed two critical subtleties: (i) \citet{chu2025sftmemorizes} showed that supervised fine-tuning (SFT) tends to memorize training-distribution surface patterns whereas outcome-based RL generalizes to out-of-distribution (OOD) rule variants; and (ii) \citet{liu2025drgrpo} identified length and difficulty biases in vanilla GRPO, proposing unbiased \textbf{Dr.GRPO}, while \citet{yu2025dapo} introduced decoupled asymmetric clipping (\textbf{DAPO}). In Text-to-SQL specifically, \citet{yao2025arctic} reported that at 7B--32B scale, simple binary execution correctness rewards suffice without intermediate shaping.
+Reinforcement learning with verifiable rewards (RLVR), popularized by Group Relative Policy Optimization (GRPO)~\cite{shao2024deepseekmath} and DeepSeek-R1~\cite{deepseekai2025r1}, replaces learned reward models with deterministic programmatic checkers. Recent analyses have sharpened both the promise and pitfalls of RLVR: \citet{liu2025drgrpo} proved that vanilla GRPO's per-sequence length division and group standard-deviation scaling introduce length and difficulty bias, proposing \textbf{Dr.GRPO}; \citet{yu2025dapo} introduced decoupled asymmetric clipping (\textbf{DAPO}); and \citet{chu2025sftmemorizes} argued that supervised fine-tuning (SFT) memorizes in-distribution trajectories whereas outcome-based RL generalizes under distribution shift---a thesis subsequently nuanced by rollout-budget, data-diversity, and pass@$k$ sharpening analyses~\cite{yue2025doesrl,du2025reasontorote,ren2026rethinkinggen,hou2026rethinkingsft}.
 
-However, three open empirical questions remain for resource-constrained 3B post-training:
+In parallel, 2025--2026 witnessed a rapid wave of RLVR systems for Text-to-SQL, including \textbf{Reasoning-SQL}~\cite{pourreza2025reasoningsql}, \textbf{SQL-R1}~\cite{ma2025sqlr1}, \textbf{Think2SQL}~\cite{papicchio2025think2sql}, \textbf{Arctic-Text2SQL-R1}~\cite{yao2025arctic}, \textbf{CSC-SQL}~\cite{sheng2025cscsql}, \textbf{SLM-SQL}~\cite{sheng2025slmsql}, \textbf{ConstrainedSQL}~\cite{chen2025constrainedsql}, \textbf{ReEx-SQL}~\cite{dai2025reexsql}, and \textbf{Progress-SQL}~\cite{zhang2026progresssql} (summarized in Table~\ref{tab:lit_positioning}). While these studies demonstrate strong in-domain BIRD accuracy when training directly on BIRD-Train or up to 2.5M synthetic queries~\cite{li2025omnisql} using $8\times 80$\,GB A100/H100 nodes and 8--64$\times$ self-consistency voting, three systems and methodological questions remain underexplored for compute-frugal edge post-training:
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
-  \item \textbf{Does ``SFT memorizes, RL generalizes'' hold on real relational schemas?} Specifically, when trained purely on academic schemas (Spider~\cite{yu2018spider}), how do SFT, offline DPO~\cite{rafailov2023dpo}, and online execution RL transfer zero-shot to messy enterprise databases (BIRD~\cite{li2023bird})?
-  \item \textbf{Do sparse binary execution rewards remain optimal at 3B scale?} On a 3B policy with weaker initial multi-join priors, sparse pass/fail signals can yield degenerate zero-variance groups ($\sigma_R = 0 \Rightarrow \hat{A}_i = 0$). Can a schema-grounded hierarchical reward improve sample efficiency without inducing reward hacking (e.g., outputting \texttt{SELECT 1;})?
-  \item \textbf{How sensitive is compact RL to KL regularization?} What happens to reasoning trace length and execution accuracy when moving from permissive KL ($\beta = 0.001$) to strong KL anchoring ($\beta = 0.04$)?
+  \item \textbf{Zero-Shot Academic-to-Enterprise Schema Transfer:} When post-trained \emph{exclusively} on clean academic schemas (Spider-Train, zero synthetic LLM distillation, zero BIRD training queries) on commodity 15\,GB T4 GPUs via QLoRA~\cite{dettmers2023qlora}, how do SFT, offline DPO~\cite{rafailov2023dpo}, online RL, and cold-start SFT$\to$RL transfer zero-shot to noisy enterprise BIRD databases?
+  \item \textbf{Safe Online SQLite Verification Without Reward Hacking or Deadlocks:} How can online RL execute thousands of untrusted SQL rollouts inside multithreaded PyTorch/vLLM~\cite{kwon2023vllm} workers without runaway Cartesian-join hangs, POSIX \texttt{fork}/\texttt{SIGALRM} deadlocks, or ungrounded \texttt{SELECT 1;} reward hacking?
+  \item \textbf{Entropy Collapse and Gradient Starvation at 3B Scale:} How do sparse binary rewards, AST-grounded hierarchical rewards, strong KL anchoring ($\beta=0.04$), and multi-epoch template SFT initialization shape dead-gradient prompt groups ($\sigma_R = 0$), token entropy, and out-of-distribution SQL error modes?
 \end{enumerate}
 
-To answer these questions rigorously, we build \textbf{VeriSQL-3B}—a reproducible end-to-end Text-to-SQL RL post-training framework—and run a controlled 5-way ablation on \texttt{Qwen2.5-Coder-3B-Instruct}~\cite{hui2024qwen25coder} using commodity dual-T4 GPUs via 4-bit QLoRA~\cite{dettmers2023qlora} and colocated vLLM rollouts. Our primary contributions are:
+We address these questions with \textbf{VeriSQL-3B}, contributing:
 \begin{itemize}[leftmargin=*,itemsep=2pt]
-  \item \textbf{Deterministic, CUDA-Safe SQLite Execution Sandbox:} A read-only immutable SQLite verifier using \texttt{set\_progress\_handler} VM-opcode budgets ($2\times 10^6$ instructions) inside a thread pool, eliminating Cartesian-join hangs and POSIX \texttt{fork} deadlocks during concurrent vLLM rollouts, paired with precomputed canonical gold result hashes.
-  \item \textbf{Anti-Reward-Hacking Hierarchical SQL Reward:} A multi-stage reward gated strictly on \texttt{sqlglot} AST schema grounding (blocking ungrounded \texttt{SELECT 1;} hacks) and conditional efficiency (gated strictly on exact execution match).
-  \item \textbf{Controlled 5-Way Post-Training Ablation + 7B/8B Showdown:} Statistically validated comparison (10,000-resample bootstrap 95\% CIs and exact paired McNemar tests) across 1,026 unseen Spider-Dev and 334 zero-shot OOD BIRD Mini-Dev queries, backed by an automated 9-category SQL error taxonomy and open-source interactive demos.
+  \item \textbf{CUDA-Safe VM-Opcode SQLite Verifier:} A deterministic read-only SQLite execution pool combining immutable URIs (\path{mode=ro&immutable=1}, \texttt{PRAGMA query\_only=ON}), a GIL-releasing \texttt{ThreadPoolExecutor}, \path{set_progress_handler} VM-opcode caps, and precomputed \texttt{GoldSignature} caches supporting both strict multiset equivalence and official BIRD duplicate-collapsed set equivalence.
+  \item \textbf{CTE-Aware AST Anti-Reward-Hacking Gate:} A six-component hierarchical reward strictly gated on \texttt{sqlglot} base-table schema grounding (excluding CTE aliases) and exact-match-gated VM-opcode efficiency.
+  \item \textbf{Six-Variant 3B Post-Training Study \& Mechanistic Diagnostics:} A fully logged comparison across SFT, offline DPO, sparse GRPO, shaped Dr.GRPO, high-KL DAPO, and cold-start SFT$\to$Dr.GRPO on \texttt{Qwen2.5-Coder-3B-Instruct}, audited with exact paired McNemar tests~\cite{mcnemar1947note}, Holm-Bonferroni multiple-testing corrections~\cite{holm1979simple}, 10,000-resample bootstrap 95\% confidence intervals, a 9-category SQL error taxonomy, and open 1.8\,GB GGUF + WebAssembly browser artifacts.
 \end{itemize}
 
-\section{Related Work}
+\section{Related Work and Competitive Positioning}
+\label{sec:related}
 
-\paragraph{Text-to-SQL Benchmarks.}
-\textbf{Spider}~\cite{yu2018spider} established cross-domain Text-to-SQL evaluation across unseen multi-table schemas. \textbf{BIRD}~\cite{li2023bird} subsequently introduced large, noisy real-world databases incorporating dirty cell values, complex domain-specific evidence formulas, and query efficiency considerations, revealing steep accuracy drops for models overfit to clean academic schemas.
-
-\paragraph{Post-Training Paradigms for Reasoning.}
-Offline preference learning via \textbf{DPO}~\cite{rafailov2023dpo} avoids online rollout overhead but relies on static preference pairs that suffer distribution shift as the policy updates. Online critic-free RL via \textbf{GRPO}~\cite{shao2024deepseekmath} and \textbf{DeepSeek-R1}~\cite{deepseekai2025r1} computes group-relative advantages over $G$ sampled completions per prompt. \citet{liu2025drgrpo} demonstrated that GRPO's per-sequence length and group-std normalizations induce response-length bloat on incorrect traces, proposing \textbf{Dr.GRPO}. \citet{yu2025dapo} proposed \textbf{DAPO} with asymmetric higher clipping ($\epsilon_{\text{high}} = 0.28$) to preserve exploration entropy. \citet{chu2025sftmemorizes} systematically contrasted SFT and RL, showing that SFT memorizes in-distribution patterns while outcome RL generalizes out-of-distribution. Most closely related to our work, \textbf{Arctic-Text2SQL-R1}~\cite{yao2025arctic} applied GRPO with binary execution rewards to 7B--32B models; our work complements theirs by conducting a tightly controlled ablation at the 3B edge-deployment scale and uncovering where sparse binary rewards starve gradients compared to schema-grounded shaping.
-
-\section{Methodology}
-
-\subsection{Structured Reasoning Prompt \& Schema Serialization}
-For every database $D$, we serialize compact \texttt{CREATE TABLE} DDL statements including foreign keys alongside $k=2$ truncated representative sample rows per table (capped at 48 characters per cell) so the model observes literal column encodings (e.g., \texttt{'\#'} for triple bonds or \texttt{'F'} vs.\ \texttt{'Female'}). All models receive an identical system contract requiring step-by-step reasoning inside \texttt{<think>...</think>} followed by a single read-only SQLite query inside \texttt{<sql>...</sql>}.
-
-\subsection{Deterministic VM-Opcode SQLite Sandbox}
-Executing unconstrained RL rollouts against live SQLite databases introduces two practical hazards: (1) hallucinated Cartesian joins or recursive CTEs hang naive \texttt{sqlite3.execute()} calls, and (2) POSIX \texttt{SIGALRM} timers or forked \texttt{ProcessPoolExecutor} workers cause crashes and deadlocks inside multithreaded PyTorch/vLLM processes.
-
-We solve both by opening each SQLite file in immutable read-only mode (\texttt{file:path?mode=ro\&immutable=1} with \texttt{PRAGMA query\_only = ON}) inside a reusable \texttt{ThreadPoolExecutor} (SQLite's C engine releases Python's GIL) and attaching a deterministic \texttt{conn.set\_progress\_handler} callback invoked every 10,000 VM opcodes. Any query exceeding $2\times 10^6$ VM instructions (or 1.5\,s wall-clock during training; $6\times 10^6$ opcodes / 5.0\,s during evaluation of large BIRD tables) is aborted cleanly with zero side effects. Before training, every gold query $q^*$ is executed once to cache its canonical \texttt{GoldSignature} (SHA-256 hash of float-normalized rows with tolerance $10^{-4}$, order-sensitive iff $q^*$ contains a top-level \texttt{ORDER BY}, plus column arity, row count, and sample value tokens). Consequently, online RL rollouts never re-execute gold SQL.
-
-\subsection{Anti-Reward-Hacking Hierarchical Reward}
-Naively granting partial rewards for valid SQL syntax or error-free execution allows an RL policy to exploit hard prompts by emitting trivial queries such as \texttt{SELECT 1;}, collecting guaranteed positive reward without attempting table joins. We eliminate this failure mode via \textbf{strict hierarchical gating} enforced by \texttt{sqlglot} AST inspection (properly excluding Common Table Expression aliases from referenced base tables):
-\begin{equation}
-\begin{aligned}
-R(x, y) =\;& R_{\text{fmt}}(y) + \mathbb{I}[\text{fmt\_ok}] \cdot \Big( R_{\text{ast}}(x, y) \\
-&+ \mathbb{I}[\text{grounded} \land \text{exec\_ok}] \cdot \big( R_{\text{sig}}(y, y^*) \\
-&+ R_{\text{match}}(y, y^*) + \mathbb{I}[\text{exact}] \cdot R_{\text{eff}}(y, y^*) \big) \Big)
-\end{aligned}
-\label{eq:reward}
-\end{equation}
-where:
-\begin{itemize}[leftmargin=*,itemsep=1pt]
-  \item $R_{\text{fmt}} \in \{-0.50, +0.15\}$ checks exact \texttt{<think>}/\texttt{<sql>} structure with non-empty reasoning and zero trailing text;
-  \item $R_{\text{ast}} \in [0, 0.20]$ awards $+0.10$ for a single valid read-only \texttt{SELECT}/\texttt{WITH} AST and $+0.10$ iff \emph{all} referenced tables exist in the prompt DDL (assigning \texttt{grounded} $= \text{False}$ to \texttt{SELECT 1;});
-  \item $R_{\text{exec}} \in \{-0.10, +0.20\}$ penalizes runtime errors or VM-limit timeouts ($-0.10$) and rewards clean execution ($+0.20$) only on schema-grounded queries;
-  \item $R_{\text{sig}} \in [0, 0.25]$ supplies a dense bridge gradient on hard multi-join near-misses: $+0.10$ matching column arity, $+0.05$ matching non-emptiness, and up to $+0.10$ scaled by Jaccard overlap of canonicalized value tokens;
-  \item $R_{\text{match}} \in \{0, +1.25\}$ is the dominant verifiable outcome reward for exact canonical execution match;
-  \item $R_{\text{eff}} \in [0, 0.15]$ is \emph{strictly gated on exact match} and rewards avoiding spurious \texttt{SELECT *}, VM-opcode efficiency relative to $q^*$, and concise reasoning ($40 \le |\text{think}| \le 1800$ characters).
-\end{itemize}
-For our sparse ablation (\textbf{Run 3}), we disable all intermediate terms ($R_{\text{ast}} = R_{\text{exec}} = R_{\text{sig}} = R_{\text{eff}} = 0$) and keep only $R_{\text{fmt}} + 1.50 \cdot \mathbb{I}[\text{exact}]$.
-
-\subsection{Policy Optimization Objectives}
-Given prompt $x$ and a group of $G=6$ completions $\{y_i\}_{i=1}^G$ sampled from $\pi_{\theta_{\text{old}}}$, vanilla GRPO~\cite{shao2024deepseekmath} normalizes advantages by the group standard deviation $\hat{A}_i = (R_i - \bar{R})/(\sigma_R + \varepsilon)$ and averages token loss per completion length $|y_i|$. Under \textbf{Dr.GRPO}~\cite{liu2025drgrpo} (\textbf{Run 4}), we remove the per-sequence length denominator and disable group std scaling (\texttt{scale\_rewards=False}), normalizing by a fixed constant to eliminate length and difficulty bias. Under \textbf{DAPO}~\cite{yu2025dapo} (\textbf{Run 5}), we enable asymmetric clipping ($\epsilon_{\text{low}} = 0.20, \epsilon_{\text{high}} = 0.28$) paired with a strong KL anchor ($\beta = 0.04$) to isolate the exploration--drift trade-off.
-
-\section{Experimental Setup}
-
-\paragraph{Datasets \& Strict Zero-Overlap Protocol.}
-We index 167 live SQLite databases ($\le 150$\,MB) into a compact 394\,MB read-only bundle:
-\begin{itemize}[leftmargin=*,itemsep=1pt]
-  \item \textbf{Training (Spider-Train only):} 6,975 verified queries across 140 databases. All SFT targets (\textbf{Run 1}) use deterministic AST-derived structured \texttt{<think>}/\texttt{<sql>} traces. Offline DPO (\textbf{Run 2}) uses 5,463 execution-verified $(\text{chosen}, \text{rejected})$ pairs constructed via deterministic semantic perturbations (flipped sort order, swapped aggregations, dropped \texttt{DISTINCT}/\texttt{HAVING}/\texttt{WHERE}) verified to fail exact match against the live database. Online RL (\textbf{Runs 3--5}) trains on an AST complexity-filtered curriculum of 3,500 prompts (85\% multi-join/aggregation moderate--challenging queries + 15\% easy anchors, filtered to $\le 2,048$ prompt tokens).
-  \item \textbf{Held-Out In-Distribution (Spider-Dev):} 1,026 verified queries across 20 unseen databases (516 Simple, 450 Moderate, 60 Challenging).
-  \item \textbf{Held-Out Zero-Shot OOD (BIRD Mini-Dev):} 334 verified queries across 8 real-world enterprise SQLite databases (98 Simple, 163 Moderate, 73 Challenging), \textbf{completely unseen during training} (zero BIRD training samples).
-\end{itemize}
-
-\paragraph{Backbone, Compute \& Baselines.}
-All 5 post-training ablations share the exact backbone (\texttt{Qwen2.5-Coder-3B-Instruct}~\cite{hui2024qwen25coder}), 4-bit NF4 QLoRA topology ($r=32, \alpha=32$ across all 7 attention/MLP linear projections), FP16 precision on NVIDIA Tesla T4 GPUs (15\,GB VRAM), and identical evaluation settings (greedy decoding via vLLM, \texttt{max\_model\_len=4096}, \texttt{max\_tokens=512}). RL runs execute 900 steps ($G=6$, effective batch 6, $lr = 5\times 10^{-6}$ cosine, $T=0.8$, $\text{top\_p}=0.95$, $\text{top\_k}=512$). We benchmark against three un-tuned reference models under identical prompts: \texttt{Base-Qwen2.5-Coder-3B}, \texttt{Vanilla-Qwen2.5-7B-Instruct} (4-bit), and \texttt{Vanilla-Llama-3.1-8B-Instruct} (4-bit).
-
-\paragraph{Metrics \& Statistical Testing.}
-We report primary Execution Accuracy (\textbf{EX@1}), Valid SQL execution rate, strict \texttt{<think>}/\texttt{<sql>} Format OK rate, Multi-Join EX@1 (AST complexity $\ge 4$), Challenging EX@1, and median inference latency per query. To ensure statistical rigor, we compute 10,000-resample bootstrap 95\% confidence intervals and exact two-sided paired \textbf{McNemar} $p$-values for all pairwise model claims.
-
-\section{Results and Analysis}
-
-\begin{table*}[t]
-\centering
-\caption{\textbf{Held-Out Execution Accuracy Across All 8 Models.} Spider-Dev ($n=1{,}026$) measures unseen in-distribution generalization; BIRD Mini-Dev ($n=334$) measures 100\% zero-shot out-of-distribution transfer to noisy enterprise schemas. 95\% CIs are computed via 10,000 bootstrap resamples. Best 3B results are \textbf{bolded}.}
-\label{tab:main_results}
-\scriptsize
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}l|cccc|cccc@{}}
-\toprule
- & \multicolumn{4}{c|}{\textbf{Spider-Dev ($n=1{,}026$, In-Distribution)}} & \multicolumn{4}{c}{\textbf{BIRD Mini-Dev ($n=334$, Zero-Shot OOD)}} \\
-\textbf{Model / Ablation} & \textbf{EX@1 [95\% CI]} & \textbf{Valid} & \textbf{Chal.} & \textbf{Lat.} & \textbf{EX@1 [95\% CI]} & \textbf{Valid} & \textbf{Chal.} & \textbf{Lat.} \\
-\midrule
-\texttt{Base-Qwen2.5-Coder-3B} & 54.4\% [51.4, 57.4] & 82.5\% & 15.0\% & 341\,ms & 23.1\% [18.6, 27.8] & 59.0\% & 11.0\% & 716\,ms \\
-\texttt{Run1-SFT-3B} (2 ep.) & \textbf{72.1\%} [69.4, 75.0] & \textbf{93.0\%} & \textbf{35.0\%} & \textbf{274\,ms} & 24.6\% [20.1, 29.3] & 59.9\% & 8.2\% & \textbf{636\,ms} \\
-\texttt{Run2-DPO-3B} ($\beta=0.10$) & 53.1\% [50.1, 56.1] & 82.1\% & 21.7\% & 588\,ms & 21.9\% [17.7, 26.4] & 53.6\% & \textbf{16.4\%} & 1,150\,ms \\
-\texttt{Run3-GRPO-Sparse-3B} ($\beta=0.004$) & 62.1\% [59.1, 65.0] & 87.5\% & 26.7\% & 429\,ms & 27.8\% [23.1, 32.6] & 57.5\% & 15.1\% & 864\,ms \\
-\texttt{Run4-DrGRPO-Shaped-3B} ($\beta=0.001$) & 64.4\% [61.5, 67.4] & 88.6\% & 28.3\% & 445\,ms & \textbf{29.0\%} [24.3, 33.8] & \textbf{60.5\%} & 15.1\% & 909\,ms \\
-\texttt{Run5-DAPO-HighKL-3B} ($\beta=0.04$) & 56.2\% [53.2, 59.3] & 83.1\% & 21.7\% & 604\,ms & 23.6\% [19.2, 28.4] & 60.2\% & 8.2\% & 1,155\,ms \\
-\midrule
-\texttt{Vanilla-Llama-3.1-8B} (4-bit) & 46.8\% [43.8, 49.8] & 88.8\% & 23.3\% & 4,323\,ms & 20.7\% [16.5, 25.2] & 67.4\% & 12.3\% & 7,265\,ms \\
-\texttt{Vanilla-Qwen2.5-7B} (4-bit) & 65.6\% [62.7, 68.4] & 93.7\% & 35.0\% & 1,976\,ms & 33.8\% [28.7, 38.9] & 72.5\% & 15.1\% & 3,360\,ms \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{../docs/figures/leaderboard_spider_vs_bird.png}
-  \caption{\textbf{In-Distribution vs.\ Zero-Shot OOD Crossover.} While SFT dominates in-distribution Spider-Dev (72.1\%, surpassing \texttt{Qwen2.5-7B}), it overfits and collapses on OOD BIRD Mini-Dev (24.6\%). Execution-verified \texttt{Dr.GRPO-Shaped} achieves the highest 3B OOD accuracy (29.0\%) and outperforms \texttt{Llama-3.1-8B} across both benchmarks.}
-  \label{fig:leaderboard}
-\end{figure*}
-
-\subsection{Main Findings \& Statistical Significance}
-Table~\ref{tab:main_results} and Figure~\ref{fig:leaderboard} summarize all eight evaluated models; Table~\ref{tab:mcnemar} reports exact paired McNemar tests for every key hypothesis.
-
-\paragraph{1. SFT Memorizes In-Domain, Execution-Verified RL Generalizes OOD.}
-On Spider-Dev, \texttt{Run1-SFT-3B} rises $+17.7$\,pp over \texttt{Base-3B} to \textbf{72.1\% EX@1}, decisively outperforming both \texttt{Vanilla-Llama-3.1-8B} ($+25.3$\,pp, $p = 1.28\times 10^{-38}$) and \texttt{Vanilla-Qwen2.5-7B} ($+6.5$\,pp, $p = 9.15\times 10^{-5}$) at $7.2\times$ lower latency (274\,ms vs.\ 1,976\,ms). However, when evaluated zero-shot on BIRD Mini-Dev, SFT's gain evaporates to $+1.5$\,pp over Base (24.6\% vs.\ 23.1\%), and its Challenging EX@1 actually \emph{drops} below the untrained base model (8.2\% vs.\ 11.0\%). Conversely, \texttt{Run4-DrGRPO-Shaped-3B} gains $+10.0$\,pp on Spider ($p = 8.66\times 10^{-15}$) \emph{and} $+6.0$\,pp on OOD BIRD ($p = 0.0029$), reaching \textbf{29.0\% overall} ($+4.5$\,pp over SFT, discordant wins 36:21) and \textbf{15.1\% Challenging}—nearly double SFT's 8.2\% and tying the $2.3\times$-larger \texttt{Vanilla-Qwen2.5-7B}.
-
-\paragraph{2. Compact 3B Specialists Beat Vanilla Llama-3.1-8B at 5--10$\times$ Speedup.}
-Figure~\ref{fig:pareto} plots the accuracy--latency Pareto frontier. \texttt{Run4-DrGRPO-Shaped-3B} beats \texttt{Vanilla-Llama-3.1-8B} by \textbf{$+17.6$\,pp on Spider} ($p = 7.95\times 10^{-22}$) and \textbf{$+8.4$\,pp on zero-shot BIRD} ($p = 0.0011$) while running \textbf{$9.7\times$ faster} on Spider (445\,ms vs.\ 4,323\,ms) and \textbf{$8.0\times$ faster} on BIRD (909\,ms vs.\ 7,265\,ms).
+\paragraph{Text-to-SQL Benchmarks and Robustness Splits.}
+\textbf{Spider}~\cite{yu2018spider} standardized cross-database semantic parsing over 200 multi-table SQLite schemas, inspiring targeted robustness suites for domain knowledge (\textbf{Spider-DK}~\cite{gan2021spiderdk}), synonym substitution (\textbf{Spider-Syn}~\cite{gan2021spidersyn}), explicit column-mention removal (\textbf{Spider-Realistic}~\cite{deng2021spiderrealistic}), and diagnostic perturbations (\textbf{Dr.Spider}~\cite{chang2023drspider}). \textbf{BIRD}~\cite{li2023bird} escalated realism with dirty enterprise schemas, wide column counts, and external domain-evidence formulas. Noticeably, official BIRD evaluation uses duplicate-collapsed Python \texttt{set} equivalence rather than row-multiplicity-preserving multiset comparison---a methodological nuance we quantify explicitly in Section~\ref{sec:results}.
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Exact Two-Sided Paired McNemar Tests.} Discordant win counts ($A{:}B$) isolate per-query dominance on identical inputs.}
-\label{tab:mcnemar}
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}llccc@{}}
+\caption{\textbf{Positioning VeriSQL-3B Against 2025--2026 Text-to-SQL RLVR Systems.} Prior 3B--32B SQL-RL pipelines optimize in-domain on BIRD-Train and/or million-scale synthetic corpora across 80\,GB GPU clusters, frequently using multi-sample voting or secondary revision models. VeriSQL-3B isolates single-pass (\texttt{EX@1}) \emph{zero-shot cross-benchmark transfer} (\texttt{Spider-Train} $\to$ \texttt{BIRD}) under dual-T4 4-bit QLoRA constraints.}
+\label{tab:lit_positioning}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lllll@{}}
 \toprule
-\textbf{Comparison ($A$ vs.\ $B$)} & \textbf{Split} & \textbf{$\Delta$ pp} & \textbf{Wins} & \textbf{$p$-value} \\
+\textbf{System} & \textbf{Scale} & \textbf{RL / Reward Design} & \textbf{Training Corpus \& Hardware} & \textbf{Decoding / Transfer Regime} \\
 \midrule
-DrGRPO-Shaped vs.\ Base 3B & Spider & $+10.04$ & 143:40 & $8.7\times 10^{-15}$ \\
-DrGRPO-Shaped vs.\ GRPO-Sparse & Spider & $+2.34$ & 68:44 & $0.0293$ \\
-DrGRPO-Shaped vs.\ DAPO-HighKL & Spider & $+8.19$ & 125:41 & $4.5\times 10^{-11}$ \\
-DrGRPO-Shaped vs.\ DPO 3B & Spider & $+11.31$ & 175:59 & $1.6\times 10^{-14}$ \\
-DrGRPO-Shaped vs.\ Llama-3.1-8B & Spider & $+17.64$ & 274:93 & $8.0\times 10^{-22}$ \\
-SFT 3B vs.\ Qwen2.5-7B & Spider & $+6.53$ & 177:110 & $9.2\times 10^{-5}$ \\
+Reasoning-SQL~\cite{pourreza2025reasoningsql} & 3B--14B & GRPO + 6 partial (incl.\ LLM judge) & BIRD-Train ($>$8k); multi-GPU & In-domain BIRD + Spider-DK/Syn \\
+SQL-R1~\cite{ma2025sqlr1} & 3B--14B & SFT + GRPO (4-part progressive) & SynSQL-2.5M subset; $8\times 80$\,GB & Self-consistency \texttt{Maj@8} \\
+Think2SQL~\cite{papicchio2025think2sql} & 3B--14B & GRPO + dense QATCH/RGATE & BIRD-Train (9.4k) + LLM CoT & In-domain BIRD reward-density study \\
+Arctic-Text2SQL-R1~\cite{yao2025arctic} & 7B--32B & GRPO + binary EX + empty filter & OmniSQL-2.5M init + BIRD/Spider & Large-scale in-domain + multi-benchmark \\
+CSC-SQL / SLM-SQL~\cite{sheng2025cscsql,sheng2025slmsql} & 0.5B--3B & SFT + GRPO + merge revision & SynSQL-2.5M + BIRD-Train & 16--64 samples + revision LLM \\
+ConstrainedSQL~\cite{chen2025constrainedsql} & 3B--7B & Primal-dual constrained GRPO & SynSQL-Complex-5K & In-domain + Lagrangian constraints \\
+ReEx-SQL / Progress~\cite{dai2025reexsql,zhang2026progresssql} & 7B--14B & Multi-turn exec / ODT tree align & Spider + BIRD; $8\times$A800 & Multi-turn tree/iterative decoding \\
 \midrule
-DrGRPO-Shaped vs.\ Base 3B & BIRD & $+6.02$ & 31:11 & $0.0029$ \\
-DrGRPO-Shaped vs.\ DAPO-HighKL & BIRD & $+5.42$ & 29:11 & $0.0064$ \\
-DrGRPO-Shaped vs.\ DPO 3B & BIRD & $+7.23$ & 49:25 & $0.0071$ \\
-DrGRPO-Shaped vs.\ Llama-3.1-8B & BIRD & $+8.43$ & 49:21 & $0.0011$ \\
-DrGRPO-Shaped vs.\ SFT 3B & BIRD & $+4.52$ & 36:21 & $0.0627$ \\
-SFT 3B vs.\ Llama-3.1-8B & BIRD & $+3.92$ & 45:32 & $0.1710$ \\
+\textbf{VeriSQL-3B (Ours)} & \textbf{3B} & \textbf{SFT vs.\ DPO vs.\ GRPO / Dr.GRPO / DAPO} & \textbf{Spider-Train only (0 synth); $2\times$T4 15\,GB} & \textbf{Single-pass greedy \texttt{EX@1}; 0-shot BIRD} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{../docs/figures/rl_training_curves.png}
-  \caption{\textbf{Online RL Training Dynamics Across 900 Steps.} (Left) Shaped Dr.GRPO steadily climbs in execution reward over sparse binary GRPO and high-KL DAPO. (Center) Permissive KL ($\beta \le 0.004$) compresses verbose reasoning from $\sim 290$ to $\sim 170$ tokens with zero length bloat, whereas high KL ($\beta = 0.04$) pins the policy to verbose base traces. (Right) Schema-grounded shaping cuts dead zero-variance groups by 14\,pp relative to sparse binary GRPO.}
-  \label{fig:rl_curves}
-\end{figure*}
+\paragraph{RLVR, Dense vs.\ Sparse SQL Rewards, and SFT-vs-RL Generalization.}
+Prompt-engineering pipelines such as DAIL-SQL~\cite{gao2023dailsql}, CHESS~\cite{talaei2024chess}, and CHASE-SQL~\cite{pourreza2024chasesql}, alongside open pretraining efforts like CodeS~\cite{li2024codes}, OmniSQL~\cite{li2025omnisql}, SHARE~\cite{qu2025share}, and workload-adapted SLMs~\cite{agarwal2026fromicltosft,chen2023sqlerror}, rely heavily on proprietary teacher distillation or test-time candidate selection. Within verifiable RL~\cite{shao2024deepseekmath,deepseekai2025r1,ahmadian2024rloo,gajjar2025cognisql,kulkarni2025reinforcing,he2025starsql}, \citet{yao2025arctic} found binary execution rewards sufficient at 7B--32B scale when initialized from OmniSQL, whereas \citet{papicchio2025think2sql} and \citet{pourreza2025reasoningsql} demonstrated that compact 3B--4B models benefit substantially from execution-guided dense partial rewards. Our work complements \citet{papicchio2025think2sql} and \citet{chen2025constrainedsql} in three ways: (i) rather than LLM-as-a-judge or cell-level QATCH scoring over in-domain BIRD-Train, we enforce a lightweight deterministic \texttt{sqlglot} AST table-grounding gate paired with VM-opcode sandboxing; (ii) we evaluate strict \emph{zero-shot} Spider$\to$BIRD schema transfer alongside offline preference learning~\cite{rafailov2023dpo,meng2024simpo}; and (iii) we connect template SFT's zero-shot plateau and cold-start RL freezing directly to recent critiques of the ``SFT memorizes, RL generalizes'' dichotomy~\cite{chu2025sftmemorizes,hou2026rethinkingsft,ren2026rethinkinggen,du2025reasontorote,yue2025doesrl}.
 
-\subsection{Why Shaped Dr.GRPO Beats Sparse GRPO, High-KL DAPO, and Offline DPO at 3B Scale}
-Figure~\ref{fig:rl_curves} explains the mechanistic drivers behind our ablation hierarchy:
+\section{Methodology}
+\label{sec:method}
 
-\paragraph{Reward Shaping Prevents Gradient Starvation at 3B Scale.}
-Contrasting with \citet{yao2025arctic} on 7B--32B models, at 3B scale pure binary outcome rewards (\texttt{Run3-GRPO-Sparse}) suffer severe sparsity: the fraction of zero-variance prompt groups ($\sigma_R = 0$) climbs from 18\% in steps 1--100 to \textbf{43\%} in steps 801--900, wasting nearly half of all RL rollouts. Our schema-grounded hierarchical reward (\texttt{Run4-DrGRPO-Shaped}) maintains informative relative advantages across partial AST/signature matches, lowering dead groups to \textbf{29\%} (14\,pp lower) and yielding statistically significant gains on Spider ($+2.34$\,pp, $p = 0.029$) and consistent gains on BIRD ($+1.20$\,pp).
+\subsection{Structured Reasoning Contract and Schema Serialization}
+For each SQLite database $D$, we extract \texttt{CREATE TABLE} DDL statements (preserving primary/foreign keys) sorted lexicographically and append $k=2$ representative sample rows per table (cells truncated at 48 characters) so the policy observes literal value encodings (e.g., \texttt{bond\_type = '\#'} or \texttt{'YES'} vs.\ \texttt{1}). When domain knowledge hints (\texttt{evidence}) accompany a query (as in BIRD), they are placed in a dedicated \texttt{\#\#\# Domain Evidence} block. All models receive the same system prompt requiring step-by-step schema linking inside \texttt{<think>...</think>} followed by a single read-only SQLite \texttt{SELECT} (or \texttt{WITH ... SELECT}) query inside \texttt{<sql>...</sql>}. During evaluation, we parse both strict XML compliance and a lenient fallback ladder (last \texttt{<sql>} tag, last \texttt{```sql} fence, or post-\texttt{</think>} \texttt{SELECT}/\texttt{WITH} statement) so untuned baselines are audited transparently for formatting versus semantic errors.
 
-\paragraph{Over-Anchoring KL Freezes Policy Adaptation.}
-In \texttt{Run5-DAPO-HighKL} ($\beta = 0.04$), strong KL regularization pins the completion length near the base model's $\sim 280$ tokens throughout all 900 steps (Figure~\ref{fig:rl_curves}, center), preventing the reasoning compression ($271 \to 175$ tokens) observed in Runs 3 and 4 and degrading final accuracy by $-8.2$\,pp on Spider ($p = 4.5\times 10^{-11}$) and $-5.4$\,pp on BIRD ($p = 0.0064$).
+\subsection{CUDA-Safe VM-Opcode SQLite Sandbox and Dual Equivalence Modes}
+Running live SQL execution inside an online RL loop with colocated vLLM workers exposes two systems failure modes: (1) cyclic joins or unindexed Cartesian products stall naive \texttt{sqlite3} cursors indefinitely, and (2) POSIX \texttt{SIGALRM} signals or \texttt{fork}-based \texttt{ProcessPoolExecutor} workers deadlock multithreaded CUDA and vLLM runtimes.
 
-\paragraph{Offline DPO Suffers Severe Schema Drift.}
-Despite achieving 99.2\% training preference accuracy and large reward margins ($19.97$), offline \texttt{Run2-DPO-3B} regresses below \texttt{Base-3B} on both Spider (53.1\% vs.\ 54.4\%) and BIRD (21.9\% vs.\ 23.1\%), confirming that static negative SQL perturbations cannot substitute for live online database execution feedback.
+We eliminate both by opening every database via an immutable read-only URI (\path{file:path?mode=ro&immutable=1}) with \texttt{PRAGMA query\_only = ON} and \texttt{PRAGMA temp\_store = MEMORY} inside a persistent \texttt{ThreadPoolExecutor} (SQLite's C VM releases Python's GIL during stepping). Each connection registers a deterministic \path{conn.set_progress_handler} callback every 10,000 SQLite virtual-machine opcodes, aborting any query that exceeds $2\times 10^6$ VM opcodes (1.5\,s wall cap) during training or $2\times 10^7$ VM opcodes (10.0\,s wall cap) during held-out evaluation.
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{../docs/figures/pareto_accuracy_vs_latency.png}
-  \caption{\textbf{Accuracy--Latency Pareto Frontier.} Post-trained 3B models deliver $5$--$10\times$ lower median latency than 7B--8B baselines while outperforming \texttt{Llama-3.1-8B} across both benchmarks.}
-  \label{fig:pareto}
-\end{figure*}
+Before training, each gold query $y^*$ is executed once to precompute its \texttt{GoldSignature} (float cells rounded to tolerance $10^{-4}$, numeric strings normalized, SHA-256 hashes cached), eliminating gold re-execution during RL rollouts. To ensure full comparability with prior literature, our evaluator scores two exactness definitions simultaneously:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Official BIRD Set Equivalence (\texttt{Set EX@1}):} Matches official BIRD \texttt{evaluation.py} semantics (\texttt{set(pred\_rows) == set(gold\_rows)}), collapsing duplicate tuples after cell canonicalization.
+  \item \textbf{Strict Multiset Equivalence (\texttt{Multiset EX@1}):} Requires exact column arity, exact row cardinality (preserving duplicate rows), and ordered tuple equality whenever $y^*$ contains a top-level \texttt{ORDER BY} (unordered multiset equality otherwise).
+\end{itemize}
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{../docs/figures/error_taxonomy.png}
-  \caption{\textbf{Outcome and Failure-Mode Decomposition.} On zero-shot BIRD Mini-Dev, \texttt{Dr.GRPO-Shaped} achieves the lowest schema hallucination rate among all 3B models (28.7\% vs.\ 32.3\% SFT and 39.2\% DPO), while \texttt{Llama-3.1-8B} suffers 18.3\% format/extraction failure under strict structured-reasoning contracts.}
-  \label{fig:errors}
-\end{figure*}
+\subsection{Anti-Reward-Hacking Hierarchical SQL Reward}
+Granting naive positive rewards for syntactically valid or error-free SQL invites reward hacking: on hard multi-join prompts, a policy can emit \texttt{SELECT 1;} to harvest guaranteed execution reward without querying any schema table. We prevent this via \textbf{strict hierarchical gating} using \texttt{sqlglot} AST analysis (explicitly subtracting Common Table Expression alias names so only physical schema tables count toward grounding). Matching our Python implementation in \texttt{rewards.py} verbatim, the shaped reward $R(x, y) \in [-0.50, +1.95]$ is:
+\begin{equation}
+\begin{aligned}
+R(x, y) =\;& R_{\text{fmt}}(y) + \mathbb{I}[\text{fmt\_ok}] \cdot \Big( R_{\text{ast}}(x, y) + \mathbb{I}[\text{grounded}] \cdot R_{\text{exec}}(x, y) \\
+&+ \mathbb{I}[\text{grounded} \land \text{exec\_ok}] \cdot \big( R_{\text{sig}}(y, y^*) + R_{\text{match}}(y, y^*) + \mathbb{I}[\text{exact}] \cdot R_{\text{eff}}(y, y^*) \big) \Big),
+\end{aligned}
+\label{eq:reward}
+\end{equation}
+where each stage unlocks strictly upon passing the preceding gate:
+\begin{itemize}[leftmargin=*,itemsep=1.5pt]
+  \item \textbf{Format Gate ($R_{\text{fmt}} \in \{-0.50, +0.15\}$):} Awards $+0.15$ iff the completion strictly matches the \texttt{<think>...</think>} and \texttt{<sql>...</sql>} contract with non-empty reasoning and zero trailing prose; returns $-0.50$ otherwise (skipping SQLite execution).
+  \item \textbf{AST \& Schema-Grounding Gate ($R_{\text{ast}} \in [0, +0.20]$):} Parses a single read-only \texttt{SELECT}/\texttt{WITH} statement ($+0.10$) and checks whether referenced physical tables belong to the prompt DDL ($+0.10$ if all exist; $+0.04$ if partially grounded). Here $\text{grounded} \iff$ at least one physical prompt table is queried, assigning $\text{grounded} = \text{False}$ (and zero downstream reward) to \texttt{SELECT 1;}.
+  \item \textbf{Live Execution Feedback ($R_{\text{exec}} \in \{-0.10, +0.20\}$):} Evaluated \emph{whenever $\text{grounded}$ holds}; penalizes SQLite runtime errors or VM-opcode timeouts ($-0.10$) and rewards clean execution ($+0.20$).
+  \item \textbf{Result-Signature Bridge ($R_{\text{sig}} \in [0, +0.25]$):} Evaluated on grounded, cleanly executing queries; grants $+0.10$ for matching gold column arity, $+0.05$ for matching non-emptiness, and $+0.10 \times J(T(y), T(y^*))$ where $J$ is Jaccard overlap over up to 64 canonicalized sample value tokens.
+  \item \textbf{Verifiable Exact Match ($R_{\text{match}} \in \{0, +1.25\}$):} Awards $+1.25$ iff strict multiset/order equivalence holds against \texttt{GoldSignature}.
+  \item \textbf{Exact-Gated Efficiency ($R_{\text{eff}} \in [0, +0.15]$):} Strictly gated on $\mathbb{I}[\text{exact}]$ so fast wrong queries receive zero bonus; combines $+0.05$ for avoiding unnecessary \texttt{SELECT *}, up to $+0.05$ for VM-opcode efficiency relative to $y^*$, and $+0.05$ for concise reasoning ($40 \le |\text{think}| \le 1{,}800$ characters).
+\end{itemize}
+In our sparse binary baseline (\textbf{Run 3}), all intermediate terms are zeroed ($R_{\text{ast}} = R_{\text{exec}} = R_{\text{sig}} = R_{\text{eff}} = 0$), leaving $R_{\text{sparse}}(x, y) = R_{\text{fmt}}(y) + \mathbb{I}[\text{fmt\_ok}] \cdot 1.50\,\mathbb{I}[\text{exact}]$.
 
-\subsection{Error Taxonomy \& Qualitative Case Studies}
-Figure~\ref{fig:errors} decomposes every held-out query into exact match versus eight deterministic failure categories, and Figure~\ref{fig:heatmap} stratifies accuracy by complexity. On zero-shot BIRD Mini-Dev, \textbf{Schema Hallucination} (\texttt{no such table/column}) is the single largest failure mode. Crucially, our AST schema-grounding gate reduces schema hallucination in \texttt{Dr.GRPO-Shaped} to \textbf{28.7\%}—the lowest of all 3B models (vs.\ 30.5\% Base, 31.7\% GRPO-Sparse, 32.3\% SFT, and 39.2\% DPO). Conversely, \texttt{Run1-SFT-3B} amplifies both schema hallucination (+1.8\,pp) and join-scope errors (+3.3\,pp) on BIRD by transferring Spider-specific \texttt{INTERSECT} idioms to unseen schemas.
+\subsection{Post-Training Objectives}
+For online RL, each optimization step samples $G=6$ completions $\{y_i\}_{i=1}^G \sim \pi_{\theta_{\text{old}}}(\cdot \mid x)$ for 1 prompt (\path{per_device_train_batch_size=1}, \path{gradient_accumulation_steps=6}, yielding 6 rollouts per step and $900 \times 6 = 5{,}400$ live SQLite-verified rollouts over 900 steps). Vanilla \textbf{GRPO}~\cite{shao2024deepseekmath} scales group advantages by $\sigma_R$ and divides token loss by $|y_i|$; \textbf{Dr.GRPO}~\cite{liu2025drgrpo} sets \path{scale_rewards=False} and removes per-sequence length division to eliminate length bloat on incorrect responses; and \textbf{DAPO}~\cite{yu2025dapo} decouples clipping bounds ($\epsilon_{\text{low}} = 0.20, \epsilon_{\text{high}} = 0.28$, using the same 6-term shaped reward without dynamic $\sigma_R=0$ prompt resampling).
 
-\paragraph{Illustrative OOD Failure vs.\ Win (\texttt{bird\_minidev\_736}, \emph{superhero}):}
-For \emph{``Who is the dumbest superhero?''}, \texttt{Run4-DrGRPO-Shaped} generates a clean nested lookup sorted \texttt{ASC LIMIT 1} (Exact Match), whereas \texttt{Run1-SFT} crashes by hallucinating \texttt{hero\_attribute.attribute\_name} inside an \texttt{INTERSECT} query, and \texttt{Vanilla-Llama-3.1-8B} writes a verbose CTE with inverted \texttt{ORDER BY attribute\_value DESC LIMIT 1} (returning the \emph{smartest} superhero). Similarly, on \texttt{bird\_minidev\_253} (\emph{toxicology}, Challenging), \texttt{Dr.GRPO-Shaped} cleanly applies \texttt{SELECT DISTINCT} across \texttt{bond\_type = '\#'}, while both SFT and \texttt{Llama-3.1-8B} omit \texttt{DISTINCT} and return duplicate atom projections.
+\section{Experimental Setup and Telemetry}
+\label{sec:setup}
+
+\paragraph{Dataset Splits and Exact Query-Attrition Accounting.}
+All training uses \textbf{Spider-Train exclusively} (zero BIRD training examples, zero synthetic LLM SQL):
+\begin{itemize}[leftmargin=*,itemsep=1.5pt]
+  \item \textbf{Training Splits (140 Spider-Train DBs):} From 7,000 raw Spider-Train examples, 6,975 pass deterministic gold SQLite execution ($25$ skipped due to upstream SQLite syntax/timeout issues). \textbf{Run 1 (SFT)} trains for 2 epochs ($13{,}950$ examples, $872$ gradient steps) on deterministic AST-derived \texttt{<think>}/\texttt{<sql>} traces. \textbf{Run 2 (Offline DPO)} trains for 2 epochs ($598$ gradient steps) on 5,463 execution-verified $(\text{chosen}, \text{rejected})$ pairs built via semantic AST perturbations (inverted \texttt{ASC}/\texttt{DESC}, swapped aggregates, dropped \texttt{DISTINCT}/\texttt{WHERE}/\texttt{HAVING}) verified to execute to non-matching results. \textbf{Runs 3--6 (Online RL)} sample from an AST-filtered curriculum of 3,500 prompts (85\% multi-join/aggregation queries with AST complexity $\ge 2$ plus 15\% simple anchors; 3,126 prompts remain within the 2,048-token prompt cap, so 900 steps visit 28.8\% of unique curriculum prompts).
+  \item \textbf{Held-Out In-Domain (\texttt{Spider-Dev}, $n=1{,}026$):} From the 1,034 official Spider-Dev examples across 20 unseen databases, 8 queries failed our 4M-opcode gold precomputation cap during initial bundle indexing, yielding 1,026 verified queries (516 Simple, 450 Moderate, 60 Challenging).
+  \item \textbf{Held-Out Zero-Shot OOD (\texttt{BIRD Mini-Dev}, $n=334$):} From the official 500-query, 11-database BIRD Mini-Dev SQLite release (\texttt{minidev\_20240627}), our portable 394\,MB bundle retained the 8 databases $\le 150$\,MB (excluding \texttt{card\_games} [262\,MB], \texttt{codebase\_community} [481\,MB], and \texttt{european\_football\_2} [598\,MB], accounting for 152 queries) and filtered 14 gold queries exceeding the initial 4M-opcode prep threshold, leaving 334 verified enterprise queries (98 Simple, 163 Moderate, 73 Challenging). Official \texttt{evidence} hints are \emph{included} in 332/334 prompts (2 upstream records carry empty evidence strings). Two upstream BIRD records share duplicate \texttt{question\_id} integers (\texttt{137} and \texttt{138}); we align all paired statistical tests strictly by record index so every table shares the exact denominator $n=334$.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Complete Post-Training Hyperparameters and Logged Tesla T4 GPU Telemetry.} All runs fine-tune 4-bit NF4 \texttt{Qwen2.5-Coder-3B-Instruct} (QLoRA $r=32, \alpha=32$ across 7 linear projections, FP16) on single 15\,GB NVIDIA Tesla T4 GPUs using Unsloth and colocated vLLM (\texttt{gpu\_memory\_utilization=0.52}). Note that Runs 3, 4, and 5 vary normalization, reward, and $\beta$ jointly; Section~\ref{sec:limitations} details single-factor controls.}
+\label{tab:telemetry}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllcccc@{}}
+\toprule
+\textbf{Run ID} & \textbf{Objective} & \textbf{Reward} & \textbf{Init / Clip $\epsilon$} & \textbf{KL $\beta$} & \textbf{Steps (Update Budget)} & \textbf{LR} & \textbf{T4 GPU Hrs} \\
+\midrule
+\texttt{Run 1} & SFT (CE) & N/A (AST CoT) & Base / N/A & N/A & 872 (2 ep., 13,950 seqs) & $1.5\times 10^{-4}$ & 5.90\,h \\
+\texttt{Run 2} & Offline DPO & Static exec pairs & Base / N/A & $0.100$ & 598 (2 ep., 10,926 pairs) & $3.0\times 10^{-5}$ & 6.42\,h \\
+\texttt{Run 3} & Vanilla GRPO & Sparse binary & Base / $[0.20, 0.20]$ & $0.004$ & 900 (5,400 live rollouts) & $5.0\times 10^{-6}$ & 6.35\,h \\
+\texttt{Run 4} & Dr.GRPO & 6-term Shaped & Base / $[0.20, 0.20]$ & $0.001$ & 900 (5,400 live rollouts) & $5.0\times 10^{-6}$ & 6.34\,h \\
+\texttt{Run 5} & DAPO & 6-term Shaped & Base / $[0.20, 0.28]$ & $0.040$ & 900 (5,400 live rollouts) & $5.0\times 10^{-6}$ & 7.68\,h \\
+\texttt{Run 6} & Dr.GRPO & 6-term Shaped & \texttt{Run 1} SFT / $[0.20, 0.20]$ & $0.004$ & 250 (1,500 live rollouts) & $3.0\times 10^{-6}$ & 2.44\,h \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{Hardware, Baselines, and Evaluation Protocol.}
+Table~\ref{tab:telemetry} reports exact hyperparameters and logged wall-clock GPU hours for all six post-training runs (totaling 35.1 single-T4 GPU hours across parallel dual-T4 sessions). All held-out evaluations use vLLM~\cite{kwon2023vllm} greedy decoding ($T=0$, \path{max_model_len=4096}, \path{max_tokens=512}) on a single Tesla T4 GPU. Alongside \path{Base-Qwen2.5-Coder-3B-Instruct}, we evaluate 4-bit \texttt{bitsandbytes} checkpoints of \path{Vanilla-Qwen2.5-7B-Instruct} and \path{Vanilla-Llama-3.1-8B-Instruct} under the identical prompt contract. Statistical uncertainty is quantified via 10,000-resample non-parametric bootstrap 95\% CIs, exact two-sided binomial McNemar tests~\cite{mcnemar1947note}, and step-down Holm-Bonferroni family-wise error adjustments~\cite{holm1979simple}.
+
+\section{Results and Analysis}
+\label{sec:results}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Held-Out Execution Accuracy Across All 9 Evaluated Models.} Spider-Dev ($n=1{,}026$) evaluates unseen in-domain schemas; BIRD Mini-Dev ($n=334$) evaluates 100\% zero-shot OOD enterprise transfer (with official \texttt{evidence} hints). For BIRD, we report \emph{both} official duplicate-collapsed \textbf{Set EX@1} (primary) and row-count-preserving \textbf{Multiset EX@1}, plus Set Challenging EX@1 ($n=73$), Valid SQL rate, and median T4 latency. Bracketed ranges denote 95\% bootstrap CIs. Best 3B values are \textbf{bolded}.}
+\label{tab:main_results}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{\textbf{Spider-Dev ($n=1{,}026$, In-Domain)}} & \multicolumn{6}{c}{\textbf{BIRD Mini-Dev ($n=334$, Zero-Shot OOD)}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-11}
+\textbf{Model / Variant} & \textbf{EX@1 [95\% CI]} & \textbf{Valid} & \textbf{Chal.} & \textbf{Lat.} & \textbf{Set EX@1 [95\% CI]} & \textbf{Multiset EX@1} & \textbf{Valid} & \textbf{Set Chal.} & \textbf{Fmt OK} & \textbf{Lat.} \\
+\midrule
+\texttt{Base-Qwen2.5-Coder-3B} & 54.4\% [51.4, 57.4] & 82.5\% & 15.0\% & 341\,ms & 28.1\% [23.4, 33.2] & 23.1\% [18.6, 27.8] & 59.0\% & 15.1\% & 68.9\% & 716\,ms \\
+\texttt{Run1-SFT-3B} (2 ep.) & \textbf{72.1\%} [69.4, 75.0] & \textbf{93.0\%} & \textbf{35.0\%} & 274\,ms & 28.7\% [24.0, 33.8] & 24.6\% [20.1, 29.3] & 59.9\% & 11.0\% & 97.9\% & 636\,ms \\
+\texttt{Run2-DPO-3B} ($\beta=0.10$) & 53.1\% [50.1, 56.1] & 82.1\% & 21.7\% & 588\,ms & 25.1\% [20.7, 29.9] & 21.9\% [17.7, 26.3] & 53.6\% & 17.8\% & 91.0\% & 1,150\,ms \\
+\texttt{Run3-GRPO-Sparse-3B} & 62.1\% [59.1, 65.0] & 87.5\% & 26.7\% & 429\,ms & 33.2\% [28.1, 38.3] & 27.8\% [23.1, 32.6] & 57.5\% & \textbf{20.5\%} & \textbf{99.7\%} & 864\,ms \\
+\texttt{Run4-DrGRPO-Shaped-3B} & 64.4\% [61.5, 67.4] & 88.6\% & 28.3\% & 445\,ms & \textbf{33.8\%} [28.7, 38.9] & \textbf{29.0\%} [24.3, 33.8] & \textbf{60.5\%} & 19.2\% & 97.3\% & 909\,ms \\
+\texttt{Run5-DAPO-HighKL-3B} & 56.2\% [53.2, 59.3] & 83.1\% & 21.7\% & 604\,ms & 28.1\% [23.4, 33.2] & 23.7\% [19.2, 28.4] & 60.2\% & 11.0\% & 97.0\% & 1,155\,ms \\
+\texttt{Run6-SFT(2ep)+DrGRPO-3B} & 71.5\% [68.8, 74.4] & 92.8\% & 31.7\% & \textbf{270\,ms} & 29.9\% [25.1, 35.0] & 25.1\% [20.7, 29.9] & 59.9\% & 11.0\% & 98.8\% & \textbf{628\,ms} \\
+\midrule
+\texttt{Vanilla-Llama-3.1-8B} (4-bit) & 46.8\% [43.8, 49.8] & 88.8\% & 23.3\% & 4,323\,ms & 25.4\% [21.0, 30.2] & 20.7\% [16.5, 25.1] & 67.4\% & 15.1\% & 24.3\% & 7,265\,ms \\
+\texttt{Vanilla-Qwen2.5-7B} (4-bit) & 65.6\% [62.7, 68.4] & 93.7\% & 35.0\% & 1,976\,ms & 39.2\% [34.1, 44.6] & 33.8\% [28.7, 38.9] & 72.5\% & 19.2\% & 82.0\% & 3,360\,ms \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{../docs/figures/difficulty_breakdown.png}
-  \caption{\textbf{Stratified Complexity Matrix.} \texttt{Dr.GRPO-Shaped} nearly doubles SFT on BIRD Challenging (15.1\% vs.\ 8.2\%) and matches \texttt{Qwen2.5-7B}.}
+  \includegraphics[width=\textwidth]{../docs/figures/leaderboard_spider_vs_bird.pdf}
+  \caption{\textbf{In-Domain Memorization vs.\ Zero-Shot OOD Generalization.} \texttt{Run1-SFT-3B} leads in-domain Spider-Dev (72.1\%, surpassing 4-bit \texttt{Qwen2.5-7B}), but stalls on zero-shot BIRD (28.7\% official Set EX@1). Online execution-verified \texttt{Run4-DrGRPO-Shaped-3B} reaches the top 3B zero-shot BIRD accuracy (33.8\% Set EX@1) and outperforms \texttt{Llama-3.1-8B} across both benchmarks.}
+  \label{fig:leaderboard}
+\end{figure}
+
+\subsection{In-Domain vs.\ Zero-Shot OOD Crossover and Set-vs-Multiset Semantics}
+Table~\ref{tab:main_results} and Figure~\ref{fig:leaderboard} present complete evaluation results across all nine models, and Table~\ref{tab:mcnemar} reports exact index-aligned McNemar tests ($n=1{,}026$ on Spider; $n=334$ on BIRD) alongside 10-test step-down Holm-Bonferroni adjusted $p$-values.
+
+\paragraph{1. The SFT--RL Generalization Crossover on Relational Schemas.}
+On unseen in-domain Spider-Dev schemas, \texttt{Run1-SFT-3B} climbs $+17.7$\,pp over \texttt{Base-3B} to \textbf{72.1\% EX@1}, significantly outperforming 4-bit \texttt{Vanilla-Qwen2.5-7B} ($+6.53$\,pp, $177{:}110$ discordant wins, raw $p = 9.2\times 10^{-5}$, $p_{\text{Holm}} = 9.0\times 10^{-4}$) at $7.2\times$ lower median latency (274\,ms vs.\ 1,976\,ms). Yet when transferred zero-shot to enterprise BIRD schemas, 2-epoch SFT gains just $+0.60$\,pp over \texttt{Base-3B} under official BIRD set scoring (28.7\% vs.\ 28.1\%) and regresses on BIRD Challenging queries (11.0\% vs.\ 15.1\% Base). Consistent with recent conditional analyses of SFT memorization~\cite{chu2025sftmemorizes,hou2026rethinkingsft,ren2026rethinkinggen}, training for two full epochs on deterministic AST-derived templates over-sharpens Spider-specific SQL idioms (such as \texttt{INTERSECT} set patterns) that fail on messy enterprise joins.
+
+By contrast, online execution-verified \texttt{Run4-DrGRPO-Shaped-3B} improves substantially over \texttt{Base-3B} on \emph{both} Spider-Dev ($+10.04$\,pp, $143{:}40$ wins, $p = 8.7\times 10^{-15}$) and zero-shot BIRD ($+5.69$\,pp under official Set EX@1, $33{:}14$ wins, raw $p = 0.0079$, $p_{\text{Holm}} = 0.0397$). Head-to-head against \texttt{Run1-SFT-3B} on zero-shot BIRD, \texttt{Run4-DrGRPO-Shaped-3B} leads by \textbf{$+5.09$\,pp} under official BIRD Set EX@1 ($33.8\%$ vs.\ $28.7\%$, $40{:}23$ discordant wins, raw exact McNemar $p = 0.0430$) and $+4.49$\,pp under strict Multiset EX@1 ($29.0\%$ vs.\ $24.6\%$, $36{:}21$ wins, raw $p = 0.0627$). Notice that while raw $p = 0.0430$ clears $\alpha = 0.05$, it softens to $p_{\text{Holm}} = 0.1289$ under conservative 10-test family-wise adjustment because $n=334$ carries only $\sim 47\%$ statistical power for a $40{:}23$ discordant effect size---motivating full $n=1{,}534$ BIRD-Dev evaluation (Section~\ref{sec:limitations}).
+
+\paragraph{2. Why Official Set vs.\ Multiset Scoring Shifts BIRD Accuracy by $+4.8$\,pp.}
+Comparing the \texttt{Set EX@1} and \texttt{Multiset EX@1} columns in Table~\ref{tab:main_results} uncovers a consistent $+3.3$ to $+5.4$\,pp shift across every evaluated model (\texttt{Base-3B}: $23.1\% \to 28.1\%$; \texttt{Run4-DrGRPO}: $29.0\% \to 33.8\%$; \texttt{Qwen2.5-7B}: $33.8\% \to 39.2\%$). Many BIRD gold queries project foreign-key attributes with \texttt{DISTINCT} where valid alternative join paths differ only in duplicate tuple multiplicity; scoring under official BIRD duplicate-collapsed set semantics aligns results with published BIRD protocols while preserving the relative ranking of every post-training paradigm.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Exact Index-Aligned Two-Sided Paired McNemar Tests and Holm-Bonferroni Adjustments.} Every Spider test uses $n=1{,}026$ and every BIRD test uses $n=334$ (official BIRD Set EX@1), matching Table~\ref{tab:main_results} with zero dropped records. Null comparisons (including \texttt{DrGRPO-Shaped} vs.\ \texttt{GRPO-Sparse} on BIRD) are reported transparently alongside significant contrasts.}
+\label{tab:mcnemar}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Model $A$ vs.\ Model $B$} & \textbf{Benchmark ($n$)} & \textbf{$\Delta$\,pp} & \textbf{Wins ($A{:}B$)} & \textbf{Raw $p$} & \textbf{$p_{\text{Holm}}$ (10-test)} \\
+\midrule
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Base-3B} & Spider-Dev ($1{,}026$) & $+10.04$ & $143:40$ & $8.7\times 10^{-15}$ & $5.2\times 10^{-14}$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run1-SFT-3B} & Spider-Dev ($1{,}026$) & $-7.70$ & $83:162$ & $5.0\times 10^{-7}$ & $2.5\times 10^{-6}$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run2-DPO-3B} & Spider-Dev ($1{,}026$) & $+11.31$ & $175:59$ & $1.6\times 10^{-14}$ & $9.5\times 10^{-14}$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run3-GRPO-Sparse} & Spider-Dev ($1{,}026$) & $+2.34$ & $68:44$ & $0.0293$ & $0.0586$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run5-DAPO-HighKL} & Spider-Dev ($1{,}026$) & $+8.19$ & $125:41$ & $4.5\times 10^{-11}$ & $2.7\times 10^{-10}$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Vanilla-Llama-3.1-8B} & Spider-Dev ($1{,}026$) & $+17.64$ & $274:93$ & $8.0\times 10^{-22}$ & $7.2\times 10^{-21}$ \\
+\texttt{Run1-SFT-3B} vs.\ \texttt{Vanilla-Qwen2.5-7B} & Spider-Dev ($1{,}026$) & $+6.53$ & $177:110$ & $9.2\times 10^{-5}$ & $3.7\times 10^{-4}$ \\
+\texttt{Run6-SFT+DrGRPO} vs.\ \texttt{Run1-SFT-3B} & Spider-Dev ($1{,}026$) & $-0.58$ & $0:6$ & $0.0313$ & $0.0586$ \\
+\midrule
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Base-3B} & BIRD Set ($334$) & $+5.69$ & $33:14$ & $0.0079$ & $0.0397$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run1-SFT-3B} & BIRD Set ($334$) & $+5.09$ & $40:23$ & $0.0430$ & $0.1289$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run2-DPO-3B} & BIRD Set ($334$) & $+8.68$ & $54:25$ & $0.0015$ & $0.0117$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run3-GRPO-Sparse} & BIRD Set ($334$) & $+0.60$ & $17:15$ & $0.8601$ & $0.8601$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Run5-DAPO-HighKL} & BIRD Set ($334$) & $+5.69$ & $32:13$ & $0.0066$ & $0.0397$ \\
+\texttt{Run4-DrGRPO-Shaped} vs.\ \texttt{Vanilla-Llama-3.1-8B} & BIRD Set ($334$) & $+8.38$ & $52:24$ & $0.0018$ & $0.0123$ \\
+\texttt{Run1-SFT-3B} vs.\ \texttt{Vanilla-Llama-3.1-8B} & BIRD Set ($334$) & $+3.29$ & $47:36$ & $0.2723$ & $0.5445$ \\
+\texttt{Run6-SFT+DrGRPO} vs.\ \texttt{Run1-SFT-3B} & BIRD Set ($334$) & $+1.20$ & $4:0$ & $0.1250$ & $0.5000$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../docs/figures/rl_training_curves.pdf}
+  \caption{\textbf{Online RL Training Dynamics Across 900 SQLite-Verified Steps.} (Left) Mean group reward (25-step moving average). (Center) Permissive KL ($\beta \le 0.004$, Runs 3--4) compresses reasoning traces from $\sim 271 \to 175$ tokens without length bloat, whereas strong KL ($\beta = 0.04$, Run 5) pins completion length near $\sim 280$ tokens, and 2-epoch SFT cold-start (Run 6) remains locked at $\sim 155$ tokens. (Right) Dead-gradient prompt groups ($\sigma_R = 0$) climb to 43\% in Run 3 versus 29\% in Run 4, and exceed 70\% in entropy-collapsed Run 6.}
+  \label{fig:rl_curves}
+\end{figure}
+
+\subsection{Mechanistic RL Dynamics: Dead Groups, KL Freezing, and SFT Entropy Collapse}
+Figure~\ref{fig:rl_curves} tracks online group reward, completion token length, and dead-gradient group fraction ($\sigma_R = 0$) across training:
+
+\paragraph{1. Dead-Group Mitigation vs.\ Confounded Advantage/KL Factors.}
+In \texttt{Run3-GRPO-Sparse} ($\beta=0.004$), zero-variance prompt groups climb from 18\% (steps 1--100) to \textbf{43\%} (steps 801--900), starving nearly half of all sampled groups of policy gradient. In \texttt{Run4-DrGRPO-Shaped} ($\beta=0.001$), partial AST, execution, and result-signature rewards reduce dead groups to \textbf{29\%}, lifting Spider accuracy by $+2.34$\,pp ($68{:}44$ wins, raw $p = 0.0293$). On zero-shot BIRD ($n=334$), however, \texttt{Run4} and \texttt{Run3} achieve statistically indistinguishable overall accuracy ($33.8\%$ vs.\ $33.2\%$ Set EX@1, $17{:}15$ wins, $p = 0.8601$), indicating that online SQLite execution feedback itself drives the primary OOD leap over SFT, while reward shaping primarily accelerates in-domain convergence and lowers schema hallucination (Section~\ref{sec:errors}). Because Runs 3 and 4 jointly vary objective normalization, reward structure, and $\beta$, single-factor controls at fixed $\beta=0.001$ are required to apportion the Spider gain cleanly between Dr.GRPO normalization and AST shaping (Section~\ref{sec:limitations}).
+
+\paragraph{2. High-KL Over-Anchoring ($\beta = 0.04$) Freezes Reasoning Compression.}
+Despite asymmetric upper clipping ($\epsilon_{\text{high}} = 0.28$) and identical 6-term shaped rewards, \texttt{Run5-DAPO-HighKL} ($\beta = 0.04$, $40\times$ stronger than Run 4) pins completion length near the base policy's $\sim 280$ tokens across all 900 steps (Figure~\ref{fig:rl_curves}, center), preventing the concise $271 \to 175$ token reasoning compression achieved under permissive KL and losing $-8.19$\,pp on Spider ($p_{\text{Holm}} = 2.7\times 10^{-10}$) and $-5.69$\,pp on BIRD Set ($p_{\text{Holm}} = 0.0397$).
+
+\paragraph{3. Why 2-Epoch SFT Cold-Start (\texttt{Run 6}) Traps Subsequent RL.}
+Following DeepSeek-R1's cold-start paradigm~\cite{deepseekai2025r1}, \texttt{Run6-SFT(2ep)+DrGRPO-3B} merged \texttt{Run1-SFT} into FP16 weights and ran 250 steps of shaped Dr.GRPO ($\beta=0.004, lr=3\times 10^{-6}$). Training logs reveal a striking phenomenon: 2 epochs of SFT on deterministic AST templates collapsed policy token entropy from $0.266 \to \mathbf{0.040}$ (reaching $98.93\%$ token-level training accuracy). Consequently, at $T=0.75$, $G=6$ rollouts from the SFT checkpoint were nearly identical, producing $>70\%$ zero-variance groups (Figure~\ref{fig:rl_curves}, right) and confining changes across 1,026 Spider queries to just 6 discordant examples ($71.5\%$ Spider EX@1; $29.9\%$ BIRD Set EX@1, $+1.20$\,pp over SFT via $4{:}0$ wins). This demonstrates empirically that cold-start RL requires an \emph{un-collapsed} (e.g., $\le 1$-epoch or diverse-CoT) SFT initializer so policy entropy remains sufficient for group-relative exploration.
+
+\paragraph{4. Offline Static-Perturbation DPO Degrades Below Base.}
+Although \texttt{Run2-DPO-3B} reached $99.17\%$ training preference accuracy (reward margin $19.97$), it regressed below \texttt{Base-3B} on both Spider ($53.1\%$ vs.\ $54.4\%$) and BIRD Set ($25.1\%$ vs.\ $28.1\%$), confirming that off-policy synthetic SQL corruptions without SFT warmup or online execution sampling induce likelihood drift on unseen schemas.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../docs/figures/pareto_accuracy_vs_latency.pdf}
+  \caption{\textbf{Accuracy--Latency Frontier on Tesla T4.} Post-trained 3B specialists achieve $8.0$--$9.7\times$ lower median latency than 4-bit \texttt{Vanilla-Llama-3.1-8B} while outperforming it on both Spider-Dev and zero-shot BIRD.}
+  \label{fig:pareto}
+\end{figure}
+
+\subsection{Latency Audit, Error Taxonomy, and Qualitative Case Studies}
+\label{sec:errors}
+
+\paragraph{7B/8B Showdown and Latency/Format Confounds.}
+Figure~\ref{fig:pareto} plots accuracy against median per-query vLLM latency on a single T4 GPU. \path{Run4-DrGRPO-Shaped-3B} outperforms 4-bit \path{Vanilla-Llama-3.1-8B} by $+17.64$\,pp on Spider ($p_{\text{Holm}} = 7.2\times 10^{-21}$) and $+8.38$\,pp on BIRD Set ($p_{\text{Holm}} = 0.0123$) while running \textbf{$9.7\times$ faster} on Spider (445\,ms vs.\ 4,323\,ms) and \textbf{$8.0\times$ faster} on BIRD (909\,ms vs.\ 7,265\,ms). Two measurement nuances explain why \path{Llama-3.1-8B}'s slowdown exceeds its $2.7\times$ parameter ratio and why its Valid SQL rate on BIRD ($67.4\%$) exceeds its EX@1 ($25.4\%$): (i) under our strict \texttt{<think>}/\texttt{<sql>} prompt with \path{max_tokens=512}, untuned \path{Llama-3.1-8B} generates verbose reasoning traces that hit the 512-token ceiling, suffering \textbf{18.3\% empty/truncated SQL extraction failure} on BIRD (and 11.0\% on Spider, Figure~\ref{fig:errors}); and (ii) on-the-fly 4-bit \texttt{bitsandbytes} dequantization inside vLLM incurs substantially higher kernel latency on T4 Turing Tensor Cores than native FP16 execution (our 3B runs use FP16 base weights + rank-32 LoRA). Even accounting for formatting failures, conditional accuracy on \path{Llama-3.1-8B}'s non-empty BIRD predictions ($85 / 273 = 31.1\%$) remains below \path{Run4-DrGRPO-Shaped-3B}'s unconditional $33.8\%$ (and $34.8\%$ conditional).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../docs/figures/error_taxonomy.pdf}
+  \caption{\textbf{Automated 9-Category Outcome and Failure-Mode Decomposition.} On zero-shot BIRD (right, official Set EX@1), \texttt{Run4-DrGRPO-Shaped-3B} achieves the lowest schema hallucination rate among all 3B models (28.7\% vs.\ 31.7\% GRPO-Sparse, 32.3\% SFT, and 39.2\% DPO).}
+  \label{fig:errors}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{../docs/figures/difficulty_breakdown.pdf}
+  \caption{\textbf{Stratified SQL Complexity and OOD Generalization Matrix.} Every cell is programmatically verified against evaluation JSONs (Spider EX@1 in columns 1--4; official BIRD Set EX@1 in columns 5--7). Online RL (\texttt{GRPO-Sparse} and \texttt{Dr.GRPO-Shaped}) reaches 19.2\%--20.5\% on BIRD Challenging, nearly doubling 2-epoch SFT (11.0\%) and matching \texttt{Qwen2.5-7B} (19.2\%).}
   \label{fig:heatmap}
 \end{figure}
 
-\section{Limitations and Future Work}
-Three limitations frame immediate extensions of this study: (1) our primary 5-way ablation investigates a single 3B code-specialized backbone (\texttt{Qwen2.5-Coder-3B-Instruct}); replicating the suite on a non-Qwen backbone (e.g., \texttt{Llama-3.2-3B-Instruct}) and smaller 1.5B scale will strengthen cross-family generality; (2) to fit within 394\,MB portable Kaggle datasets, we evaluated the 334 BIRD Mini-Dev queries hosted on databases $\le 150$\,MB rather than all 500 queries; and (3) our active \textbf{Run 6} experiment (\emph{DeepSeek-R1 cold-start}: SFT initialization followed by low-KL shaped Dr.GRPO) tests whether combining SFT's 72.1\% in-domain ceiling with Dr.GRPO's OOD generalization yields a single Pareto-dominant 3B checkpoint.
+\paragraph{Error Taxonomy and Qualitative Case Studies.}
+Figures~\ref{fig:errors} and~\ref{fig:heatmap} break down failure modes and difficulty strata across all nine models. On zero-shot BIRD, \textbf{Schema Hallucination} (\texttt{no such table/column} or ambiguous column references) is the dominant 3B error mode. Crucially, our \texttt{sqlglot} AST schema-grounding gate lowers schema hallucination in \path{Run4-DrGRPO-Shaped} to \textbf{28.7\%}---the lowest of any 3B model (compared to 30.5\% Base, 31.7\% GRPO-Sparse, 32.0\% Run 6, 32.3\% SFT, and 39.2\% DPO). By contrast, \texttt{Run1-SFT} increases both schema hallucination ($+1.8$\,pp) and join-scope errors ($+3.6$\,pp over Base) on BIRD. For example, on \path{bird_minidev_736} (\emph{superhero}: \emph{``Who is the dumbest superhero?''}), \path{Run4-DrGRPO-Shaped} synthesizes an exact nested join ordered \texttt{ASC LIMIT 1}, whereas \texttt{Run1-SFT} hallucinates \path{hero_attribute.attribute_name} inside a memorized Spider-style \texttt{INTERSECT} template, and \path{Vanilla-Llama-3.1-8B} writes a verbose CTE with inverted \texttt{DESC LIMIT 1}. Exporting \texttt{Run4} and \texttt{Run6} to 1.8\,GB \path{Q4_K_M} GGUF weights preserves 100\% local CPU execution fidelity on our smoke verification suite and powers a zero-backend browser demo combining WebGPU inference with SQLite WebAssembly (\texttt{sql.js}).
+
+\section{Limitations and De-Confounding Scope}
+\label{sec:limitations}
+
+Four methodological boundaries govern interpretation of our current tables:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Multi-Factor Jumps Across Runs 3--5:} Comparing \texttt{Run 3} (Vanilla GRPO, Sparse, $\beta=0.004$) to \texttt{Run 4} (Dr.GRPO, Shaped, $\beta=0.001$) and \texttt{Run 5} (DAPO, Shaped, $\beta=0.04$) varies normalization/clipping, reward density, and KL strength jointly. Single-variable controls holding $\beta=0.001$ fixed (\texttt{GRPO-Shaped}, \texttt{Dr.GRPO-Sparse}, \texttt{DAPO-LowKL}, plus leave-one-out ablations of AST gating, $R_{\text{sig}}$, and $R_{\text{eff}}$) are required for strict single-factor causal attribution.
+  \item \textbf{BIRD Sample Size Power and Schema Width:} Filtering databases $>150$\,MB excluded three wide BIRD schemas (152 queries), and $n=334$ provides $\sim 47\%$ power for a $+5.1$\,pp McNemar margin ($p = 0.0430$ raw, $p_{\text{Holm}} = 0.1289$). Evaluating unmodified full \texttt{BIRD-Dev} ($n=1{,}534$, $\sim 98.9\%$ power) and full \texttt{Spider-Dev} ($n=1{,}034$) removes size selection bias and resolves family-wise power.
+  \item \textbf{Baseline Calibration and Single-Seed Variance:} Adding code-specialized \path{Qwen2.5-Coder-7B-Instruct}, \path{max_tokens=1024} / direct-SQL baseline calibration, and 3-seed RL replication strengthens baseline parity and variance estimates.
+  \item \textbf{Backbone Diversity:} Replicating SFT vs.\ Dr.GRPO on a non-Qwen 3B architecture (\texttt{Llama-3.2-3B-Instruct}) and smaller 1.5B scale tests architectural generality beyond \texttt{Qwen2.5-Coder}.
+\end{enumerate}
 
 \section{Conclusion}
-We presented \textbf{VeriSQL-3B}, an execution-verified RL post-training system and controlled 5-way empirical study on compact 3B Text-to-SQL reasoning. Our experiments statistically validate that while SFT maximizes in-domain Spider accuracy (72.1\%, outperforming \texttt{Qwen2.5-7B}), online execution-verified \textbf{Dr.GRPO} with schema-grounded hierarchical rewards generalizes far better to unseen enterprise schemas (29.0\% overall and 15.1\% Challenging on zero-shot BIRD), outperforms sparse binary GRPO, high-KL DAPO, offline DPO, and \texttt{Vanilla-Llama-3.1-8B}, and deploys as a sub-2\,GB quantized GGUF with $5$--$10\times$ speedup. All code, configs, evaluation logs, and zero-backend SQLite WASM demos are openly released.
+\label{sec:conclusion}
 
+We introduced \textbf{VeriSQL-3B}, an open-source, CUDA-safe VM-opcode SQLite RL post-training framework and nine-model empirical study of compact 3B Text-to-SQL reasoning under zero-shot enterprise schema shift. Our results show that while 2-epoch template SFT excels in-domain (72.1\% Spider-Dev, beating \texttt{Qwen2.5-7B}), it collapses policy entropy ($0.266 \to 0.040$) and stalls on unseen enterprise schemas (28.7\% BIRD Set EX@1), whereas online execution-verified \textbf{Dr.GRPO} with AST-grounded hierarchical rewards achieves the strongest 3B zero-shot transfer (33.8\% BIRD Set EX@1, 19.2\% Challenging, lowest 3B schema hallucination at 28.7\%) and outperforms \texttt{Llama-3.1-8B} at $8$--$9.7\times$ lower latency inside a 1.8\,GB GGUF footprint.
+
+\FloatBarrier
 \bibliographystyle{plainnat}
 \bibliography{references}
 

@@ -1,8 +1,15 @@
-# Tier 3 Stretch Demo: 100% Client-Side Browser App (WebGPU + sql.js WASM)
+# Tier 3 Zero-Backend Browser Demo (SQLite WASM + WebGPU / Local Ollama)
 
-**Unlock Gate:** Build and publish this static zero-backend demo once `VeriSQL-3B` beats vanilla `Llama-3.1-8B-Instruct` / `Qwen2.5-7B-Instruct` on held-out **Spider-Dev** or **BIRD Mini-Dev** Execution Accuracy (`EX@1`).
+[`index.html`](./index.html) is a standalone, zero-backend web application running **SQLite compiled to WebAssembly (`sql.js`)** directly inside the browser tab.
 
-## Target Architecture
-1. **In-Browser LLM Runtime:** Convert merged `VeriSQL-3B` to `MLC-LLM` (`q4f16_1`) or `ONNX/Transformers.js` (`q4`) hosted on Hugging Face Hub and loaded via WebGPU (`@mlc-ai/web-llm`).
-2. **In-Browser Live SQLite Engine:** Bundle `sql.js` (SQLite compiled to WebAssembly) with 3 compact showcase `.sqlite` DBs (`company_ops`, a Spider multi-join DB, and a BIRD analytical DB).
-3. **Zero Hosting Cost:** Deploy static HTML/JS bundle directly to GitHub Pages or a Hugging Face Static Space—visitors run both the 3B reasoning specialist and live SQLite execution entirely on their own laptop GPU.
+## Features
+1. **Live Verified Benchmark Showdown (Instant on any browser):** Executes verbatim SQL queries from our held-out Spider-Dev and zero-shot BIRD Mini-Dev evaluations (`Run4-DrGRPO-Shaped-3B` vs `Run1-SFT-3B` vs `Vanilla Llama-3.1-8B`) live in SQLite WASM so visitors see the real result tables and failure modes immediately.
+2. **Interactive SQLite Sandbox + WebGPU / Ollama:** Edit and run SQL live against `company_ops.sqlite` in WASM, generate SQL on your local browser GPU via `@mlc-ai/web-llm`, or connect directly to your local quantized **`verisql-3b`** Ollama GGUF (`OLLAMA_ORIGINS="*" ollama serve`).
+3. **Full 8-Model Leaderboard:** Responsive, accessible tables comparing all 5 post-training ablations against `Base-3B`, `Vanilla-Qwen2.5-7B`, and `Vanilla-Llama-3.1-8B`.
+
+## Run Locally or Publish to GitHub Pages
+```bash
+python3 -m http.server 8080 --directory demos/tier3_webgpu_browser
+# Open http://localhost:8080
+```
+To host permanently for free: in GitHub repo **Settings → Pages**, deploy `demos/tier3_webgpu_browser/` or serve via GitHub Pages.

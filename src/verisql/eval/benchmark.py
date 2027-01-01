@@ -97,6 +97,7 @@ def _generate_vllm(
     strip_evidence: bool = False,
     prompt_style: str = "think_xml",
     merge_lora: bool = False,
+    tensor_parallel_size: int = 1,
 ) -> tuple[list[list[str]], list[float], list[list[int]], float]:
     from transformers import AutoTokenizer
     from vllm import LLM, SamplingParams
@@ -129,6 +130,7 @@ def _generate_vllm(
         "max_model_len": max_model_len,
         "gpu_memory_utilization": 0.85,
         "enable_lora": bool(effective_adapter),
+        "tensor_parallel_size": int(tensor_parallel_size),
     }
     if effective_adapter:
         llm_kwargs["max_lora_rank"] = 64
@@ -248,6 +250,7 @@ def evaluate_split(
     strip_evidence: bool = False,
     prompt_style: str = "think_xml",
     merge_lora: bool = False,
+    tensor_parallel_size: int = 1,
 ) -> dict[str, Any]:
     """Run execution-verified evaluation on Spider-Dev, BIRD, or a custom JSONL split."""
     split_file = Path(split_path)
@@ -276,6 +279,7 @@ def evaluate_split(
             strip_evidence=strip_evidence,
             prompt_style=prompt_style,
             merge_lora=merge_lora,
+            tensor_parallel_size=tensor_parallel_size,
         )
     elif backend == "ollama":
         t0 = time.monotonic()

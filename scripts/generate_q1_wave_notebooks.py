@@ -102,7 +102,7 @@ def _dual_train_and_eval_cells(
     train_code = f"""
 !bash kaggle/launch_dual_t4.sh {cfg_gpu0} {cfg_gpu1}
 """
-    specs_repr = json.dumps(eval_specs, indent=2)
+    specs_repr = repr(eval_specs)
     rids_repr = json.dumps(run_ids)
     eval_code = f"""
 import concurrent.futures, json, os, pathlib, shutil, subprocess, sys

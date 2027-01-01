@@ -129,6 +129,7 @@ def cmd_eval(
     strip_evidence: bool = typer.Option(False, help="Omit BIRD external knowledge evidence hints from prompts."),
     prompt_style: str = typer.Option("think_xml", help="Prompt contract: think_xml | direct_sql."),
     merge_lora: bool = typer.Option(False, help="Merge LoRA adapter into fp16 weights prior to vLLM inference."),
+    tp: int = typer.Option(1, help="vLLM tensor_parallel_size (e.g. 2 for FP16 7B/8B across dual T4s)."),
     output: Path | None = typer.Option(None, help="Write JSON eval report to this path."),
 ) -> None:
     """Evaluate a checkpoint, GGUF model, or 8B API baseline on held-out SQLite queries."""
@@ -149,6 +150,7 @@ def cmd_eval(
         strip_evidence=strip_evidence,
         prompt_style=prompt_style,
         merge_lora=merge_lora,
+        tensor_parallel_size=tp,
     )
     console.print_json(data={"label": report["label"], "metrics": report["metrics"], "by_difficulty": report["by_difficulty"]})
 

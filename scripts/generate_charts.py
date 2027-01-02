@@ -51,7 +51,7 @@ LEADERBOARD_SPEC = [
     ("Run4b-DrGRPO-Sparse-3B", "Dr.GRPO-Sparse 3B", "#569fd3", ""),
     ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", PALETTE["sparse"], ""),
     ("Run3b-GRPO-Shaped-3B", "GRPO-Shaped 3B", "#3fb58b", ""),
-    ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B (Ours)", PALETTE["shaped"], ""),
+    ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", PALETTE["shaped"], ""),
     ("Run1b-SFT-1ep-3B", "SFT 3B (1-ep)", "#8179d1", ".."),
     ("Run1-SFT-3B", "SFT 3B (2-ep)", PALETTE["sft"], ".."),
     ("Run6-R1-SFT+DrGRPO-3B", "SFT(2ep)+Dr.GRPO 3B", PALETTE["sft_rl"], ""),
@@ -59,8 +59,8 @@ LEADERBOARD_SPEC = [
     ("Vanilla-Llama-3.1-8B", "Llama-3.1-8B (AWQ/4b)", PALETTE["rival_8b"], "xx"),
     ("Vanilla-Qwen2.5-7B", "Qwen2.5-7B (AWQ/4b)", PALETTE["rival_7b"], "xx"),
     ("Vanilla-Qwen2.5-Coder-7B", "Qwen2.5-Coder-7B (AWQ)", "#5e4391", "xx"),
-    ("Think2SQL-7B", "Think2SQL-7B (FP16)", "#0d9488", "++"),
-    ("Arctic-Text2SQL-R1-7B", "Arctic-SQL-R1-7B (FP16)", PALETTE["sqlrl_7b"], "++"),
+    ("Think2SQL-7B", "Think2SQL-7B (FP16, 2×T4)", "#0d9488", "++"),
+    ("Arctic-Text2SQL-R1-7B", "Arctic-SQL-R1-7B (FP16, 2×T4)", PALETTE["sqlrl_7b"], "++"),
 ]
 
 
@@ -130,12 +130,14 @@ def parse_rl_log(log_path: Path, fallback_kaggle_log: Path | None = None) -> lis
         if s.startswith("{'loss':") and "'reward':" in s:
             try:
                 raw = ast.literal_eval(s)
+                rstd = raw.get("reward_std")
+                zval = (1.0 if float(rstd) < 1e-5 else 0.0) if rstd is not None else float(raw.get("frac_reward_zero_std", 0.0))
                 rows.append(
                     {
                         "reward": float(raw["reward"]),
                         "len": float(raw.get("completions/mean_length", 0.0)),
                         "kl": float(raw.get("kl", 0.0)),
-                        "zero_std": float(raw.get("frac_reward_zero_std", 0.0)),
+                        "zero_std": zval,
                     }
                 )
             except Exception:
@@ -213,90 +215,113 @@ def plot_leaderboard_comparison(splits: dict[str, dict[str, Any]]) -> None:
         base_bd = _bird_ex(bird["Base-Qwen2.5-Coder-3B"])
         ax2.axvline(base_bd, color="#64748b", linestyle=":", linewidth=1.2, zorder=2)
 
-    fig.suptitle(
-        "In-Domain Memorization vs. Zero-Shot OOD Schema Generalization Across Post-Training Recipes",
-        fontsize=13.0,
-        fontweight="bold",
-        y=0.985,
-    )
-    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.945])
+    # Subtle divider separating 3B models from external 7B/8B baselines
+    ext_indices = [i for i, (k, _, _, _) in enumerate(present) if ("7B" in k or "8B" in k)]
+    if ext_indices:
+        div_y = min(ext_indices) - 0.5
+        for ax in (ax1, ax2):
+            ax.axhline(div_y, color="#64748b", linestyle="--", linewidth=0.9, alpha=0.75, zorder=2)
+
+    fig.tight_layout(w_pad=1.6)
     _save_both(fig, "leaderboard_spider_vs_bird")
 
 
+def _spread_positions(ys: list[float], min_gap: float = 1.95) -> list[float]:
+    """Iteratively repel nearby vertical label positions so text annotations never overlap."""
+    if len(ys) <= 1:
+        return list(ys)
+    order = np.argsort(ys)
+    placed = [float(ys[i]) for i in order]
+    for _ in range(40):
+        moved = False
+        for i in range(len(placed) - 1):
+            diff = placed[i + 1] - placed[i]
+            if diff < min_gap:
+                shift = (min_gap - diff) / 2.0 + 0.02
+                placed[i] -= shift
+                placed[i + 1] += shift
+                moved = True
+        if not moved:
+            break
+    out = [0.0] * len(ys)
+    for rank, orig_idx in enumerate(order):
+        out[orig_idx] = placed[rank]
+    return out
+
+
 def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
-    """Fig 4: Left = Full BIRD-1534 pass@k & Maj@8 Frontier Collapse vs Expansion; Right = Shift-Regime Crossover."""
+    """Fig 5: Left = Full BIRD-1534 pass@k & Maj@8 Frontier; Right = Shift-Regime Crossover."""
     pk_bird = splits["bird1534_pass8"] if len(splits.get("bird1534_pass8", {})) >= 3 else splits["bird500_pass8"]
     is_1534 = pk_bird is splits.get("bird1534_pass8")
     if not pk_bird:
         return
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.4))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.6, 5.2))
 
-    # --- Left Panel: Official BIRD Set pass@k (k=1..8) + Dedicated Exec-Vote Maj@8 Column ---
+    # --- Left Panel: Evenly-spaced log2 pass@k (k=1..8) + Dedicated Exec-Vote Maj@8 Column ---
     ks = [1, 2, 4, 8]
-    maj_x = 9.75
+    x_pos = [0.0, 1.0, 2.0, 3.0]
+    maj_x = 4.05
     pk_series = [
-        ("Base-Qwen2.5-Coder-3B", "Base 3B (Untuned)", PALETTE["base"], "o", "--"),
-        ("Run1-SFT-3B", "SFT 3B (2-ep) — OOD Collapse!", PALETTE["sft"], "s", "-."),
+        ("Base-Qwen2.5-Coder-3B", "Base 3B (think_xml)", PALETTE["base"], "o", "--"),
+        ("Base-Qwen2.5-Coder-3B-DirectSQL", "Base 3B (direct_sql)", "#0284c7", "P", ":"),
+        ("Run1-SFT-3B", "SFT 3B (2-ep) — OOD Collapse", PALETTE["sft"], "s", "-."),
         ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", PALETTE["sparse"], "^", "-"),
-        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B (Ours)", PALETTE["shaped"], "D", "-"),
+        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", PALETTE["shaped"], "D", "-"),
+        ("Run5b-DAPO-LowKL-3B", "DAPO Low-KL 3B", PALETTE["dapo_lo"], "v", "-"),
     ]
+    present_pk = [row for row in pk_series if row[0] in pk_bird]
     has_maj8 = is_1534 and any(
-        pk_bird[k]["metrics"].get("bird_set_maj_at_8") is not None for k, _, _, _, _ in pk_series if k in pk_bird
+        pk_bird[k]["metrics"].get("bird_set_maj_at_8") is not None for k, _, _, _, _ in present_pk
     )
     if has_maj8:
-        ax1.axvline(8.95, color="#94a3b8", linestyle=":", linewidth=1.15, zorder=2)
-        ax1.axvspan(8.95, 11.25, color="#f0fdf4", alpha=0.55, zorder=0)
+        ax1.axvline(3.62, color="#94a3b8", linestyle=":", linewidth=1.15, zorder=2)
+        ax1.axvspan(3.62, 4.92, color="#f0fdf4", alpha=0.55, zorder=0)
         ax1.text(
-            10.1, 65.8, "Exec Vote\n(no oracle)",
+            4.27, 66.2, "Exec Vote\n(no oracle)",
             ha="center", va="top", fontsize=7.9, fontweight="bold", color="#115e59",
         )
-        # Subtle reference line for untuned Qwen2.5-Coder-7B (greedy: 49.8%)
         if "Vanilla-Qwen2.5-Coder-7B" in splits.get("bird1534", {}):
             c7b = _bird_ex(splits["bird1534"]["Vanilla-Qwen2.5-Coder-7B"])
             ax1.axhline(c7b, color="#5e4391", linestyle=":", linewidth=1.1, alpha=0.75, zorder=1)
             ax1.text(
-                0.85, c7b + 0.55, f"Coder-7B\ngreedy ({c7b:.1f}%)",
+                -0.12, c7b + 0.55, f"Coder-7B\ngreedy ({c7b:.1f}%)",
                 ha="left", va="bottom", fontsize=7.4, style="italic", fontweight="bold", color="#5e4391",
                 linespacing=1.1,
             )
 
-    for key, lbl, col, mk, ls in pk_series:
-        if key not in pk_bird:
-            continue
+    p8_entries: list[tuple[float, str, str]] = []
+    maj_entries: list[tuple[float, str, str]] = []
+
+    for key, lbl, col, mk, ls in present_pk:
         m = pk_bird[key]["metrics"]
         pdict = m.get("bird_set_pass_at_k") or m.get("pass_at_k", {})
         ys = [float(pdict.get(f"pass@{k}", 0.0)) * 100.0 for k in ks]
         maj8 = m.get("bird_set_maj_at_8")
         full_lbl = f"{lbl} [Maj@8: {maj8*100:.1f}%]" if maj8 is not None else lbl
         ax1.plot(
-            ks, ys, label=full_lbl, color=col, marker=mk, markersize=7.4,
-            linewidth=2.3, linestyle=ls, markeredgecolor="#0f172a", markeredgewidth=0.7, zorder=4,
+            x_pos, ys, label=full_lbl, color=col, marker=mk, markersize=7.2,
+            linewidth=2.2, linestyle=ls, markeredgecolor="#0f172a", markeredgewidth=0.7, zorder=4,
         )
-        # Clean direct end-label at k=8 (fits strictly left of x=8.95 divider)
-        y_off = 0.6 if key == "Run4-DrGRPO-Shaped-3B" else (-0.6 if key == "Base-Qwen2.5-Coder-3B" else 0.0)
-        ax1.annotate(
-            f"{ys[-1]:.1f}%",
-            xy=(8, ys[-1]),
-            xytext=(8.15, ys[-1] + y_off),
-            fontsize=8.4,
-            fontweight="bold",
-            color=col,
-            va="center",
-        )
-        # Plot Maj@8 star in dedicated Exec Vote column (zero overlap!)
+        p8_entries.append((ys[-1], f"{ys[-1]:.1f}%", col))
         if maj8 is not None:
             m_pct = float(maj8) * 100.0
-            ax1.scatter(maj_x, m_pct, s=145, color=col, marker="*", edgecolors="#0f172a", linewidths=0.75, zorder=5)
-            m_off = 0.6 if key == "Run4-DrGRPO-Shaped-3B" else (-0.4 if key == "Base-Qwen2.5-Coder-3B" else 0.0)
+            ax1.scatter(maj_x, m_pct, s=140, color=col, marker="*", edgecolors="#0f172a", linewidths=0.75, zorder=5)
+            maj_entries.append((m_pct, f"{m_pct:.1f}%", col))
+
+    # Collision-free right-edge labels at pass@8 and Maj@8
+    p8_placed = _spread_positions([e[0] for e in p8_entries], min_gap=2.0)
+    for (raw_y, txt, col), py in zip(p8_entries, p8_placed, strict=True):
+        ax1.annotate(
+            txt, xy=(3.0, raw_y), xytext=(3.10, py),
+            fontsize=8.2, fontweight="bold", color=col, va="center",
+        )
+    if maj_entries:
+        maj_placed = _spread_positions([e[0] for e in maj_entries], min_gap=2.0)
+        for (raw_y, txt, col), py in zip(maj_entries, maj_placed, strict=True):
             ax1.annotate(
-                f"{m_pct:.1f}%",
-                xy=(maj_x, m_pct),
-                xytext=(maj_x + 0.24, m_pct + m_off),
-                fontsize=8.5,
-                fontweight="bold",
-                color=col,
-                va="center",
+                txt, xy=(maj_x, raw_y), xytext=(maj_x + 0.16, py),
+                fontsize=8.3, fontweight="bold", color=col, va="center",
             )
 
     # Annotate the SFT collapse gap at k=8
@@ -307,33 +332,33 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
         y_sft = float(p_sft["pass@8"]) * 100.0
         ax1.annotate(
             "",
-            xy=(7.68, y_sft + 0.5),
-            xytext=(7.68, y_base - 0.5),
+            xy=(2.88, y_sft + 0.5),
+            xytext=(2.88, y_base - 0.5),
             arrowprops={"arrowstyle": "<->", "color": "#dc2626", "lw": 1.6},
         )
         ax1.text(
-            7.45, (y_base + y_sft) / 2.0, f"−{y_base - y_sft:.1f} pp\nSFT collapse",
-            ha="right", va="center", fontsize=8.3, fontweight="bold", color="#b91c1c",
-            bbox={"boxstyle": "round,pad=0.25", "facecolor": "#fef2f2", "edgecolor": "#fca5a5", "lw": 0.8},
+            2.82, y_sft + 2.6, f"−{y_base - y_sft:.1f} pp\nSFT drop",
+            ha="right", va="center", fontsize=7.6, fontweight="bold", color="#b91c1c",
+            bbox={"boxstyle": "round,pad=0.22", "facecolor": "#fef2f2", "edgecolor": "#fca5a5", "lw": 0.8},
         )
 
     if has_maj8:
-        ax1.set_xticks([*ks, maj_x])
+        ax1.set_xticks([*x_pos, maj_x])
         ax1.set_xticklabels([*(f"pass@{k}" for k in ks), "Maj@8\n(★)"], fontweight="bold")
-        ax1.set_xlim(0.7, 11.15)
-        ax1.set_ylim(28, 67)
+        ax1.set_xlim(-0.22, 4.90)
+        ax1.set_ylim(28, 68)
     else:
-        ax1.set_xticks(ks)
+        ax1.set_xticks(x_pos)
         ax1.set_xticklabels([f"pass@{k}" for k in ks], fontweight="bold")
-        ax1.set_xlim(0.7, 9.25)
+        ax1.set_xlim(-0.22, 3.65)
         ax1.set_ylim(18, 60)
     ax1.yaxis.set_major_locator(MultipleLocator(5))
     ax1.set_ylabel("Official BIRD Set pass@k & Maj@8 (★) (%)")
-    ax1.set_xlabel("Test-Time Sampling Budget k (T = 0.6)")
+    ax1.set_xlabel("Test-Time Sampling Budget k (T = 0.7, top_p = 0.95)")
     title_n = "BIRD-Dev (n = 1,534)" if is_1534 else "BIRD-500 (n = 497)"
     ax1.set_title(f"Zero-Shot OOD {title_n}: pass@k & Maj@8 (★) Frontier", pad=10)
     ax1.grid(True, alpha=0.6, zorder=0)
-    ax1.legend(loc="upper left", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=7.8)
+    ax1.legend(loc="upper left", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=7.5)
 
     # --- Right Panel: Within-Family Lexical Shift vs. Cross-Benchmark Schema Shift ---
     shift_splits = [
@@ -352,7 +377,7 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
         ("Run1-SFT-3B", "SFT 3B (2-ep)", PALETTE["sft"], "s", "-."),
         ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", PALETTE["sparse"], "^", "-"),
         ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", PALETTE["shaped"], "D", "-"),
-        ("Run5b-DAPO-LowKL-3B", "DAPO Low-KL 3B (Ours)", PALETTE["dapo_lo"], "v", "-"),
+        ("Run5b-DAPO-LowKL-3B", "DAPO Low-KL 3B", PALETTE["dapo_lo"], "v", "-"),
         ("Vanilla-Qwen2.5-Coder-7B", "Qwen2.5-Coder-7B (AWQ)", "#5e4391", "P", "--"),
     ]
     for key, lbl, col, mk, ls in prof_series:
@@ -391,13 +416,7 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
     ax2.grid(True, alpha=0.6, zorder=0)
     ax2.legend(loc="lower left", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=8.1)
 
-    fig.suptitle(
-        "Test-Time Reasoning Frontier (pass@k) and Shift-Regime Generalization Profile",
-        fontsize=13.0,
-        fontweight="bold",
-        y=0.985,
-    )
-    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.945])
+    fig.tight_layout(w_pad=1.8)
     _save_both(fig, "passk_and_ood_suite")
 
 
@@ -406,7 +425,7 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
     spider = {**splits["spider"], **splits["spider1034"]}
     bird = splits["bird1534"] if len(splits["bird1534"]) >= 6 else splits["bird"]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.5))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.8, 5.2))
 
     # --- Left Panel: Single-Factor De-Confounded + Leave-One-Out Reward Component Ablations ---
     ablation_models = [
@@ -434,10 +453,10 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
         ax1.invert_yaxis()
         ax1.set_xlim(0, 78)
         ax1.set_xlabel("Execution Accuracy (%)")
-        ax1.set_title("De-Confounded RL Controls & Leave-One-Out Reward Ablations", pad=26)
+        ax1.set_title("De-Confounded RL Controls & Leave-One-Out Reward Ablations", pad=32)
         ax1.grid(axis="x", alpha=0.6, zorder=0)
         ax1.legend(
-            loc="lower center", bbox_to_anchor=(0.5, 1.005), ncol=2,
+            loc="lower center", bbox_to_anchor=(0.5, 1.015), ncol=2,
             frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=8.4,
         )
         for i, (sv, bv) in enumerate(zip(sp_v, bd_v, strict=True)):
@@ -451,7 +470,7 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
         ("Llama-3.2\n3B", "Base-Llama-3.2-3B", "Run7-Llama3.2-SFT-3B", "Run8b-Llama3.2-DrGRPO-Sparse-3B", "Run8-Llama3.2-DrGRPO-3B"),
     ]
     x = np.arange(len(families))
-    w = 0.195
+    w = 0.205
     series_meta = [
         (1, "Base", PALETTE["base"], ""),
         (2, "SFT", PALETTE["sft"], ".."),
@@ -471,7 +490,7 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
             bars = ax2.bar(
                 x[valid_mask] + offs,
                 np.array(vals)[valid_mask],
-                width=w * 0.90,
+                width=w * 0.85,
                 color=col,
                 edgecolor="#0f172a",
                 linewidth=0.7,
@@ -480,9 +499,10 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
                 zorder=3,
             )
             for b, v in zip(bars, np.array(vals)[valid_mask], strict=True):
+                x_nudge = -0.018 if s_idx == 0 else (0.018 if s_idx == 3 else 0.0)
                 ax2.text(
-                    b.get_x() + b.get_width() / 2, v + 0.65, f"{v:.1f}%",
-                    ha="center", va="bottom", fontsize=7.3, fontweight="bold",
+                    b.get_x() + b.get_width() / 2 + x_nudge, v + 0.7, f"{v:.1f}%",
+                    ha="center", va="bottom", fontsize=7.2, fontweight="bold",
                 )
 
     ax2.set_xticks(x)
@@ -490,17 +510,11 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
     ax2.set_ylim(0, 48)
     ax2.yaxis.set_major_locator(MultipleLocator(10))
     ax2.set_ylabel("Zero-Shot OOD BIRD Official Set EX@1 (%)")
-    ax2.set_title("Cross-Scale (1.5B→3B) & Cross-Family (Llama-3.2) OOD Transfer", pad=10)
+    ax2.set_title("Cross-Scale (1.5B→3B) & Cross-Family (Llama-3.2) OOD Transfer", pad=12)
     ax2.grid(axis="y", alpha=0.6, zorder=0)
-    ax2.legend(loc="upper right", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=8.5)
+    ax2.legend(loc="upper right", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=8.4)
 
-    fig.suptitle(
-        "Causal Factor Isolation, Reward-Component Ablations, and Model-Family Generality",
-        fontsize=13.0,
-        fontweight="bold",
-        y=0.985,
-    )
-    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.945])
+    fig.tight_layout(w_pad=2.0)
     _save_both(fig, "deconfounded_and_crossfamily")
 
 
@@ -554,79 +568,98 @@ def plot_pareto_latency(splits: dict[str, dict[str, Any]]) -> None:
             }
             if k in key_annotate:
                 sp_map = {
-                    "Run1-SFT-3B": (-10, 14, "right"),
-                    "Run5b-DAPO-LowKL-3B": (14, 10, "left"),
-                    "Run4-DrGRPO-Shaped-3B": (14, -4, "left"),
-                    "Run5-DAPO-HighKL-3B": (12, 4, "left"),
-                    "Base-Qwen2.5-Coder-3B": (10, -14, "left"),
-                    "Run2-DPO-3B": (12, -14, "left"),
-                    "Vanilla-Qwen2.5-7B": (-10, 14, "right"),
-                    "Vanilla-Qwen2.5-Coder-7B": (12, 4, "left"),
-                    "Think2SQL-7B": (12, 10, "left"),
-                    "Arctic-Text2SQL-R1-7B": (10, 8, "left"),
-                    "Vanilla-Llama-3.1-8B": (-10, 12, "right"),
+                    "Run1-SFT-3B": (-10, 12, "right"),
+                    "Run5b-DAPO-LowKL-3B": (14, 15, "left"),
+                    "Run4-DrGRPO-Shaped-3B": (18, -3, "left"),
+                    "Run5-DAPO-HighKL-3B": (14, 5, "left"),
+                    "Base-Qwen2.5-Coder-3B": (-10, -14, "right"),
+                    "Run2-DPO-3B": (14, -14, "left"),
+                    "Vanilla-Qwen2.5-7B": (14, -22, "left"),
+                    "Vanilla-Qwen2.5-Coder-7B": (14, -2, "left"),
+                    "Think2SQL-7B": (-10, 10, "right"),
+                    "Arctic-Text2SQL-R1-7B": (12, 6, "left"),
+                    "Vanilla-Llama-3.1-8B": (-12, 12, "right"),
                 }
                 bd_map = {
-                    "Run5b-DAPO-LowKL-3B": (-12, 16, "right"),
-                    "Run4-DrGRPO-Shaped-3B": (14, 10, "left"),
-                    "Run5-DAPO-HighKL-3B": (14, 4, "left"),
-                    "Base-Qwen2.5-Coder-3B": (12, -15, "left"),
-                    "Run1-SFT-3B": (-12, -12, "right"),
-                    "Run2-DPO-3B": (12, -12, "left"),
-                    "Vanilla-Qwen2.5-7B": (14, -8, "left"),
-                    "Vanilla-Qwen2.5-Coder-7B": (12, 6, "left"),
-                    "Think2SQL-7B": (-10, 10, "right"),
-                    "Arctic-Text2SQL-R1-7B": (12, 8, "left"),
-                    "Vanilla-Llama-3.1-8B": (-10, 12, "right"),
+                    "Run5b-DAPO-LowKL-3B": (12, 24, "left"),
+                    "Run4-DrGRPO-Shaped-3B": (16, 15, "left"),
+                    "Run5-DAPO-HighKL-3B": (14, 2, "left"),
+                    "Base-Qwen2.5-Coder-3B": (10, -18, "left"),
+                    "Run1-SFT-3B": (-10, -16, "right"),
+                    "Run2-DPO-3B": (14, -12, "left"),
+                    "Vanilla-Qwen2.5-7B": (18, -4, "left"),
+                    "Vanilla-Qwen2.5-Coder-7B": (12, 4, "left"),
+                    "Think2SQL-7B": (-10, 8, "right"),
+                    "Arctic-Text2SQL-R1-7B": (12, 6, "left"),
+                    "Vanilla-Llama-3.1-8B": (-12, 12, "right"),
                 }
                 omap = bd_map if is_bird else sp_map
                 dx, dy, ha = omap.get(k, (10, 10, "left"))
-                short = lbl.replace(" (Ours)", "").replace(" (AWQ/4b)", "").replace(" (AWQ)", "").replace(" (FP16)", "")
+                short = (
+                    lbl.replace(" (AWQ/4b)", "")
+                    .replace(" (AWQ)", "")
+                    .replace(" (FP16, 2×T4)", " [2×T4]")
+                    .replace(" (FP16)", "")
+                )
                 ax.annotate(
                     f"{short} ({ex:.1f}%)",
                     xy=(lat, ex),
                     xytext=(dx, dy),
                     textcoords="offset points",
-                    fontsize=7.9,
+                    fontsize=7.7,
                     fontweight="bold" if (k in ("Run5b-DAPO-LowKL-3B", "Run4-DrGRPO-Shaped-3B", "Run1-SFT-3B")) else "normal",
                     color="#0f172a",
                     ha=ha,
                     arrowprops={"arrowstyle": "-", "color": "#94a3b8", "lw": 0.65, "shrinkA": 0, "shrinkB": 4},
                 )
 
-        # Plot merged-LoRA Run 4 star on Spider panel if available
-        if not is_bird and splits.get("mergedlora"):
-            for mrep in splits["mergedlora"].values():
+        # Plot Merged-LoRA 1xT4 deployment stars on BOTH Spider and BIRD-1534 panels
+        if splits.get("mergedlora"):
+            for mstem, mrep in sorted(splits["mergedlora"].items()):
+                is_bird_file = "bird" in mstem.lower()
+                if is_bird_file != is_bird:
+                    continue
                 mlat = float(mrep["metrics"]["median_latency_ms"])
-                mex = float(mrep["metrics"]["ex_at_1"]) * 100.0
-                ax.scatter(mlat, mex, s=170, color="#059669", marker="*", edgecolors="#0f172a", linewidths=0.8, zorder=5)
+                mex = _bird_ex(mrep) if is_bird else float(mrep["metrics"]["ex_at_1"]) * 100.0
+                is_dapo = "5b" in mstem.lower() or "dapo" in mstem.lower()
+                scol = "#d97706" if is_dapo else "#059669"
+                tcol = "#b45309" if is_dapo else "#047857"
+                tag = "Merged-LoRA DAPO-LowKL" if is_dapo else "Merged-LoRA Dr.GRPO"
+                ax.scatter(mlat, mex, s=185, color=scol, marker="*", edgecolors="#0f172a", linewidths=0.8, zorder=6)
+                if is_bird:
+                    xyoff, ha_m = (-14, 34), "center"
+                    ann_txt = f"{tag}\n({mex:.1f}%, {mlat:.0f}ms, 1×T4)"
+                elif is_dapo:
+                    xyoff, ha_m = (-6, -24), "right"
+                    ann_txt = f"Merged DAPO-LowKL\n{mex:.1f}%, {mlat:.0f}ms (1×T4)"
+                else:
+                    xyoff, ha_m = (-4, -34), "center"
+                    ann_txt = f"Merged Dr.GRPO\n({mex:.1f}%, {mlat:.0f}ms, 1×T4)"
                 ax.annotate(
-                    f"Merged-LoRA Dr.GRPO\n({mex:.1f}%, {mlat:.0f}ms)",
+                    ann_txt,
                     xy=(mlat, mex),
-                    xytext=(-22, -32),
+                    xytext=xyoff,
                     textcoords="offset points",
-                    fontsize=7.9,
+                    fontsize=7.5,
                     fontweight="bold",
-                    color="#047857",
-                    ha="left",
-                    arrowprops={"arrowstyle": "->", "color": "#047857", "lw": 0.9},
+                    color=tcol,
+                    ha=ha_m,
+                    arrowprops={"arrowstyle": "->", "color": tcol, "lw": 0.95},
                 )
 
         ax.set_xscale("log")
-        ax.set_xlim(min(140.0, min(lats) * 0.65), max(3500.0, max(lats) * 1.45))
-        ax.set_ylim(min(exs) - 6.0, max(exs) + 7.5)
+        if is_bird:
+            ax.set_xlim(180.0, 5000.0)
+            ax.set_ylim(13.0, 66.0)
+        else:
+            ax.set_xlim(78.0, 3500.0)
+            ax.set_ylim(24.0, 88.0)
         ax.set_xlabel("Median Inference Latency per Query (ms, log scale — lower is faster)", labelpad=6)
         ax.set_ylabel("Execution Accuracy (%)")
         ax.set_title(title, pad=10)
         ax.grid(True, which="both", alpha=0.45, zorder=0)
 
-    fig.suptitle(
-        "Accuracy–Latency Pareto Frontier on Single/Dual Tesla T4 (Including Merged-LoRA Deployment)",
-        fontsize=13.0,
-        fontweight="bold",
-        y=0.985,
-    )
-    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.945])
+    fig.tight_layout(w_pad=1.8)
     _save_both(fig, "pareto_accuracy_vs_latency")
 
 
@@ -667,20 +700,27 @@ def plot_rl_training_curves() -> None:
     if not parsed:
         return
 
-    fig, axes = plt.subplots(1, 3, figsize=(15.0, 5.1))
+    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.7))
     w = 25
+    w_zs = 50
 
     for name, rows, col, mk, ls in parsed:
         rw = rolling_mean([r["reward"] for r in rows], w)
         ln = rolling_mean([r["len"] for r in rows], w)
-        zs = rolling_mean([r["zero_std"] * 100 for r in rows], w)
-        x = np.arange(len(rw)) + w
-        mk_idx = np.linspace(0, len(rw) - 1, min(6, max(2, len(rw) // 150)), dtype=int)
+        zs = rolling_mean([r["zero_std"] * 100 for r in rows], w_zs)
+        x_rw = np.arange(len(rw)) + w
+        x_zs = np.arange(len(zs)) + w_zs
+        mk_rw = np.linspace(0, len(rw) - 1, min(6, max(2, len(rw) // 150)), dtype=int)
+        mk_zs = np.linspace(0, len(zs) - 1, min(5, max(2, len(zs) // 180)), dtype=int)
 
-        for ax, vals in zip(axes, (rw, ln, zs), strict=True):
+        for ax, xs_cur, vals, mk_cur in [
+            (axes[0], x_rw, rw, mk_rw),
+            (axes[1], x_rw, ln, mk_rw),
+            (axes[2], x_zs, zs, mk_zs),
+        ]:
             ax.plot(
-                x, vals, label=name, color=col, linewidth=2.0, linestyle=ls,
-                marker=mk, markevery=mk_idx.tolist(), markersize=5.5,
+                xs_cur, vals, label=name, color=col, linewidth=1.9, linestyle=ls, alpha=0.92,
+                marker=mk, markevery=mk_cur.tolist(), markersize=5.2,
                 markeredgecolor="#0f172a", markeredgewidth=0.5,
             )
 
@@ -697,10 +737,10 @@ def plot_rl_training_curves() -> None:
     axes[1].yaxis.set_major_locator(MultipleLocator(25))
     axes[1].grid(True, alpha=0.55)
 
-    axes[2].set_title("Dead-Gradient Groups (σ_R = 0)", pad=8)
+    axes[2].set_title("Dead-Gradient Groups (50-Step MA, σ_R < 1e−5)", pad=8)
     axes[2].set_xlabel("RL Optimization Step")
     axes[2].set_ylabel("Zero-Variance Prompts (%)")
-    axes[2].set_ylim(0, 82)
+    axes[2].set_ylim(0, 78)
     axes[2].yaxis.set_major_locator(MultipleLocator(10))
     axes[2].grid(True, alpha=0.55)
 
@@ -714,16 +754,10 @@ def plot_rl_training_curves() -> None:
         frameon=True,
         facecolor="#f8fafc",
         edgecolor="#cbd5e1",
-        fontsize=8.6,
-        bbox_to_anchor=(0.5, 0.945),
+        fontsize=8.5,
+        bbox_to_anchor=(0.5, 1.015),
     )
-    fig.suptitle(
-        "Online GRPO / Dr.GRPO / DAPO Training Dynamics on Live SQLite Rollouts",
-        fontsize=13.2,
-        fontweight="bold",
-        y=0.995,
-    )
-    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.84 if len(parsed) > 4 else 0.88])
+    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.87 if len(parsed) > 4 else 0.91])
     _save_both(fig, "rl_training_curves")
 
 
@@ -782,11 +816,6 @@ def plot_difficulty_heatmap(splits: dict[str, dict[str, Any]]) -> None:
 
     cbar = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
     cbar.set_label("Execution Accuracy EX@1 (%)")
-    bird_n = next(iter(bird.values()))["num_examples"]
-    ax.set_title(
-        f"Stratified SQL Complexity & Out-of-Distribution Matrix (Spider EX & Official BIRD-Dev n={bird_n:,} Set EX)",
-        pad=12,
-    )
     fig.tight_layout()
     _save_both(fig, "difficulty_breakdown")
 

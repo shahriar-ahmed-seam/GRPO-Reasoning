@@ -18,12 +18,12 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
    - Across 3 seeds on Full BIRD-1534: **`Dr.GRPO-Shaped` = `39.00% ± 0.41%`** vs. **`Dr.GRPO-Sparse` = `38.53% ± 0.62%`** vs. **`SFT` = `35.20%`** vs. **`Base` = `35.07%`** (every RL seed beats SFT by `+2.6` to `+4.0 pp`).
 3. **SFT Entropy Collapse, Shift-Regime Crossover & OOD `pass@8`/`Maj@8` Implosion:**
    - Template SFT leads within Spider-schema lexical shifts (`Spider-DK/Realistic`), then stalls on cross-benchmark enterprise BIRD (`35.20%`) and **collapses token entropy $22\times$ (`0.882 → 0.040`)**, causing a catastrophic **`-14.3 pp` `pass@8` drop below Base** on Full BIRD-500 (`51.5% → 37.2%` vs. `54.7%` RL) and a **`-6.06 pp` drop on Full BIRD-1534 execution-guided `Maj@8`** (`47.20% → 41.13%`, $p=1.2\times 10^{-6}$).
-   - Meanwhile, **`Run4-DrGRPO-Shaped-3B`** surges to **`61.28%` `pass@8`** (`+10.69 pp` over SFT, $p=1.4\times 10^{-18}$) and **`50.85%` `Maj@8`** (`+9.71 pp` over SFT, $p=1.5\times 10^{-15}$) on Full BIRD-Dev (`1,534`) — **breaking 50% zero-shot and surpassing untuned `Qwen2.5-Coder-7B` (`49.80%` greedy / `50.07%` `direct_sql`)!**
+   - Meanwhile, **`Run5b-DAPO-LowKL-3B`** surges to **`63.89%` `pass@8`** (`+13.30 pp` over SFT, $p_{\text{Holm}}=8.6\times 10^{-28}$; `+4.50 pp` over `Base direct_sql`, $p_{\text{Holm}}=6.4\times 10^{-6}$) and **`52.22%` `Maj@8`** (`+11.08 pp` over SFT, $p_{\text{Holm}}=3.4\times 10^{-19}$; `+3.13 pp` over `Base direct_sql` `49.09%`, $p_{\text{Holm}}=0.0068$) on Full BIRD-Dev (`1,534`) — **statistically beating untuned `Qwen2.5-Coder-7B` (`49.80%` greedy, $p=0.044$) while bare `Base direct_sql` plateaus!** (`Run4-DrGRPO-Shaped` reaches `50.85%` `Maj@8` / `61.28%` `pass@8`.)
    - Warm-start controls confirm `SFT(1-ep)→DPO` (`35.59%`) repairs cold DPO's collapse (`30.90%`) yet adds zero OOD gain over 1-ep SFT (`35.66%`), and `SFT(1-ep)→Dr.GRPO` (`36.64%`) still trails zero-SFT RL by `-4.11 pp` ($p_{\text{Holm}}=0.0069$).
 4. **Base-Capability Threshold Across Scales (`1.5B→3B`) & Families (`Llama-3.2-3B`):**
    - On weaker $\sim 20\%$ BIRD bases (`Qwen2.5-Coder-1.5B` `22.23%`, `Llama-3.2-3B` `19.95%`), online RL still yields significant BIRD-1534 gains (`+3.19 pp` at 1.5B; `+3.59 pp` Shaped and **`+4.30 pp` Sparse [`24.25%`]** on `Llama-3.2-3B`, $p\le 9.2\times 10^{-6}$), Shaped beats Sparse across all 3 splits at 1.5B and by `+3.02 pp` on `Llama-3.2` Spider ($p_{\text{Holm}}=0.045$), and RL cuts `Llama-3.2` schema hallucination by `-6.8` to `-6.9 pp` vs. SFT (`27.8%–28.0%` vs. `34.8%`).
 5. **Untrained CoT-Tax Prompt Calibration & Merged-LoRA Deployment:**
-   - Direct-SQL calibration exposes a `-6.85 pp` (3B: `41.92%` vs. `35.07%`) to `-17.54 pp` (`Llama-3.1-8B`: `36.18%` vs. `18.64%`) untrained `<think>` CoT penalty that online RL largely recovers while preserving inspectable reasoning. Merging LoRA (`--merge-lora`) slashes Spider latency by 47% (`445 → 235 ms`, `653.5 tok/s`), and `Q4_K_M` GGUF runs locally in 1.8 GB.
+   - Direct-SQL calibration exposes a `-6.85 pp` (3B: `41.92%` vs. `35.07%`) to `-17.54 pp` (`Llama-3.1-8B`: `36.18%` vs. `18.64%`) untrained `<think>` greedy penalty, of which online RL recovers 83% while unlocking superior test-time scaling (`52.22%` vs. `49.09%` `Maj@8`). Merging LoRA (`--merge-lora`) on a single Tesla T4 cuts `DAPO-LowKL` latency to **`184.2 ms`** (`680.7 tok/s`) on Spider-1034 and **`436.4 ms`** (`345.9 tok/s`, `40.94%` Set EX) on BIRD-1534 — **37% faster than dual-T4 FP16 `Think2SQL-7B` (`691 ms`)**, with `Q4_K_M` GGUF running locally in 1.8 GB.
 
 ---
 
@@ -31,17 +31,19 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
 
 | Model / Variant | Spider-1034 | Spider-Real | Spider-DK | Spider-Syn | **BIRD-1534 SetEX** | BIRD MultiEX | BIRD NoEvid | T4 Lat (BIRD) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`Run4-DrGRPO-Shaped-3B` (`Maj@8` Exec Vote, $T=0.6$)** | --- | --- | --- | --- | **50.85%** | **46.41%** | --- | *(8 samples)* |
-| **`Run5b-DAPO-LowKL-3B` ($\beta=0.001$, greedy)** | 66.15% | 61.02% | 55.15% | **54.45%** | **40.74%** | **36.90%** | **29.34%** | 699 ms |
+| **`Run5b-DAPO-LowKL-3B` (`Maj@8` Exec Vote, $T=0.7$)** | --- | --- | --- | --- | **52.22%** | **47.72%** | --- | *(8 samples)* |
+| **`Run4-DrGRPO-Shaped-3B` (`Maj@8` Exec Vote, $T=0.7$)** | --- | --- | --- | --- | 50.85% | 46.41% | --- | *(8 samples)* |
+| **`Run5b-DAPO-LowKL-3B` (Merged FP16, greedy)** | 66.34% | --- | --- | --- | **40.94%** | **36.96%** | --- | **436 ms** |
+| **`Run5b-DAPO-LowKL-3B` ($\beta=0.001$, greedy LoRA)** | 66.15% | 61.02% | 55.15% | **54.45%** | **40.74%** | **36.90%** | **29.34%** | 699 ms |
 | `Run3-GRPO-Sparse-3B` ($\beta=0.004$) | 61.99% | 55.12% | 52.70% | 51.26% | 39.83% | 35.79% | 27.97% | 764 ms |
 | `Run3b-GRPO-Shaped-3B` ($\beta=0.001$) | 64.70% | --- | --- | --- | 39.44% | 35.46% | --- | 760 ms |
 | `Run4-DrGRPO-Shaped-3B` (3-seed mean: `39.00±0.41%`) | 63.83% | 57.28% | 53.19% | 52.80% | 39.24% | 35.33% | 26.86% | 808 ms |
-| `Run4b-DrGRPO-Sparse-3B` (3-seed mean: `38.53±0.62%`) | 61.11%* | --- | --- | --- | 38.92% | 34.94% | --- | 784 ms |
-| `Run6b-SFT(1ep)+DrGRPO-3B` | 71.05%* | --- | --- | --- | 36.64% | 33.25% | --- | 547 ms |
+| `Run4b-DrGRPO-Sparse-3B` (3-seed mean: `38.53±0.62%`) | 60.74% | --- | --- | --- | 38.92% | 34.94% | --- | 784 ms |
+| `Run6b-SFT(1ep)+DrGRPO-3B` | 70.41% | --- | --- | --- | 36.64% | 33.25% | --- | 547 ms |
 | `Run5-DAPO-HighKL-3B` ($\beta=0.04$) | 55.71% | 50.59% | 46.81% | 44.78% | 35.72% | 31.81% | --- | 1,059 ms |
-| `Run2b-SFT(1ep)+DPO-3B` | 70.27%* | --- | --- | --- | 35.59% | 32.59% | --- | **513 ms** |
+| `Run2b-SFT(1ep)+DPO-3B` | 69.92% | --- | --- | --- | 35.59% | 32.59% | --- | 513 ms |
 | `Run1-SFT-3B` (2 ep.) | **71.76%** | **64.57%** | **59.07%** | 54.26% | 35.20% | 32.27% | 24.71% | 533 ms |
-| `Base-Qwen2.5-Coder-3B` (`think_xml` / `direct_sql`) | 53.87% / 67.89% | 46.46% | 45.59% | 42.75% | 35.07% / 41.92% | 31.03% | 23.92% | 756 / 242 ms |
+| `Base-Qwen2.5-Coder-3B` (`think` / `direct_sql`; `Maj@8`: `47.2%` / `49.1%`) | 53.87% / 67.89% | 46.46% | 45.59% | 42.75% | 35.07% / 41.92% | 31.03% | 23.92% | 756 / 242 ms |
 | `Run2-DPO-3B` (Cold, no SFT) | 52.61% | 42.91% | 42.16% | 42.26% | 30.90% | 27.18% | --- | 1,085 ms |
 | *`Vanilla-Llama-3.1-8B-AWQ` (`think` / `direct_sql`)* | *30.08% / 65.47%* | *23.43%* | *22.55%* | *24.27%* | *18.64% / 36.18%* | *17.01%* | *---* | *3,135 / 677 ms* |
 | *`Vanilla-Qwen2.5-7B-AWQ` (`think` / `direct_sql`)* | *63.25% / 66.54%* | *61.22%* | *49.02%* | *52.22%* | *39.63% / 40.09%* | *35.85%* | *---* | *828 / 406 ms* |

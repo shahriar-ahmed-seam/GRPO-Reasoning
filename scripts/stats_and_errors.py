@@ -402,7 +402,7 @@ def plot_error_taxonomy_neurips(
         ("Run4b-DrGRPO-Sparse-3B", "Dr.GRPO-Sparse"),
         ("Run3-GRPO-Sparse-3B", "GRPO-Sparse"),
         ("Run3b-GRPO-Shaped-3B", "GRPO-Shaped"),
-        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped (Ours)"),
+        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped"),
         ("Run1b-SFT-1ep-3B", "SFT 3B (1-ep)"),
         ("Run1-SFT-3B", "SFT 3B (2-ep)"),
         ("Run6-R1-SFT+DrGRPO-3B", "SFT(2ep)+Dr.GRPO"),
@@ -476,17 +476,11 @@ def plot_error_taxonomy_neurips(
         facecolor="#f8fafc",
         edgecolor="#cbd5e1",
         fontsize=8.5,
-        bbox_to_anchor=(0.5, 0.945),
+        bbox_to_anchor=(0.5, 1.01),
     )
-    fig.suptitle(
-        "Execution Outcome & Failure-Mode Decomposition Across Post-Training Paradigms",
-        fontsize=13.0,
-        fontweight="bold",
-        y=0.992,
-    )
-    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.855])
-    fig.savefig(FIG_DIR / "error_taxonomy.pdf", bbox_inches="tight", facecolor="#ffffff")
-    fig.savefig(FIG_DIR / "error_taxonomy.png", bbox_inches="tight", facecolor="#ffffff")
+    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.90])
+    fig.savefig(FIG_DIR / "error_taxonomy.pdf", bbox_inches="tight", pad_inches=0.08, facecolor="#ffffff")
+    fig.savefig(FIG_DIR / "error_taxonomy.png", bbox_inches="tight", pad_inches=0.08, facecolor="#ffffff")
     plt.close(fig)
 
 
@@ -596,9 +590,15 @@ def main() -> None:
         ("Run10-DrGRPO-Shaped-1.5B", "Run10c-DrGRPO-Sparse-1.5B"),
     ]
     maj8_pairs = [
+        ("Run5b-DAPO-LowKL-3B", "Base-Qwen2.5-Coder-3B"),
+        ("Run5b-DAPO-LowKL-3B", "Base-Qwen2.5-Coder-3B-DirectSQL"),
+        ("Run5b-DAPO-LowKL-3B", "Run1-SFT-3B"),
+        ("Run5b-DAPO-LowKL-3B", "Run4-DrGRPO-Shaped-3B"),
         ("Run4-DrGRPO-Shaped-3B", "Base-Qwen2.5-Coder-3B"),
+        ("Run4-DrGRPO-Shaped-3B", "Base-Qwen2.5-Coder-3B-DirectSQL"),
         ("Run4-DrGRPO-Shaped-3B", "Run1-SFT-3B"),
         ("Run1-SFT-3B", "Base-Qwen2.5-Coder-3B"),
+        ("Base-Qwen2.5-Coder-3B-DirectSQL", "Base-Qwen2.5-Coder-3B"),
     ]
 
     mcnemar_families: dict[str, list[dict[str, Any]]] = {}

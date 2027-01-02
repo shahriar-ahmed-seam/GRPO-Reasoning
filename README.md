@@ -1,6 +1,6 @@
 # VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning
 
-**Research Paper:** [VeriSQL_3B_Paper.pdf](paper/VeriSQL_3B_Paper.pdf) | **Double-Blind Submission PDF:** [VeriSQL_3B_Anonymous.pdf](paper/VeriSQL_3B_Anonymous.pdf) | **Full Statistical Ledger:** [docs/full_experimental_ledger.md](docs/full_experimental_ledger.md)
+**Research Paper:** [VeriSQL_3B_Paper.pdf](paper/VeriSQL_3B_Paper.pdf) | **Full Statistical Ledger:** [docs/full_experimental_ledger.md](docs/full_experimental_ledger.md)
 
 Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`**, **`Qwen2.5-Coder-1.5B-Instruct`**, and **`Llama-3.2-3B-Instruct`**) exclusively on clean **Spider-Train** schemas (zero BIRD training queries, zero synthetic LLM SQL) using deterministic live SQLite execution rewards (**GRPO / Dr.GRPO / DAPO**) across **27 post-training runs (~132 single-T4 GPU hours)** and **33 evaluated models** audited on unmodified **Spider-Dev (`n = 1,034`)**, **Spider-DK (`408`)**, **Spider-Syn (`1,034`)**, **Spider-Realistic (`508`)**, **Full BIRD-Dev (`n = 1,534`, with & without evidence)**, and **Full BIRD Mini-Dev (`n = 497`)**.
 
@@ -14,7 +14,7 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
    - Removing KL over-anchoring ($\beta: 0.04 \to 0.001$) lifts DAPO by **`+10.72 pp` on Spider** ($p_{\text{Holm}}=1.0\times 10^{-15}$) and **`+5.02 pp` on Full BIRD-Dev (`1,534`)** ($p_{\text{Holm}}=9.4\times 10^{-5}$), turning DAPO into our **#1 3B specialist**: **`40.74%` BIRD-1534 Official Set EX@1** (`+5.54 pp` over 2-ep SFT, $p_{\text{Holm}}=1.5\times 10^{-4}$), **`29.34%` without domain evidence** (`+4.63 pp` over SFT), **`54.45%` Spider-Syn** (beating SFT), and **`66.15%` Spider-Dev** (`148` BIRD tokens, lowest 3B schema hallucination at `24.2%`).
    - Surpasses untuned **`Vanilla-Llama-3.1-8B-AWQ`** (`36.18%` zero-tax `direct_sql` / `18.64%` `<think>`) and **`Vanilla-Qwen2.5-7B-AWQ`** (`40.09%` `direct_sql` / `39.63%` `<think>`) on Full BIRD-Dev (`1,534`).
 2. **Strict Causal De-Confounding & 3-Seed Stability (`Seeds {42, 101, 202}`):**
-   - Holding $\beta=0.001$ constant in a $2\times 2$ factorial shows advantage normalization (`Dr.GRPO` vs. `GRPO`) is statistically null (`-0.20 pp` BIRD-1534, $p=0.87$), whereas AST-grounded hierarchical reward shaping slashes dead-gradient groups ($\sigma_R=0$) across 3 seeds from **`36.1% ± 2.1%` → `22.8% ± 0.4%`** and shortens OOD traces by 15% (`172` vs. `203` tok).
+   - Holding $\beta=0.001$ constant in a $2\times 2$ factorial shows advantage normalization (`Dr.GRPO` vs. `GRPO`) is statistically null (`-0.20 pp` BIRD-1534, $p=0.87$), whereas AST-grounded hierarchical reward shaping slashes dead-gradient groups ($\sigma_R < 10^{-5}$) across 3 seeds from **`36.1% ± 2.1%` → `22.9% ± 0.3%`** and shortens OOD traces by 15% (`172` vs. `203` tok).
    - Across 3 seeds on Full BIRD-1534: **`Dr.GRPO-Shaped` = `39.00% ± 0.41%`** vs. **`Dr.GRPO-Sparse` = `38.53% ± 0.62%`** vs. **`SFT` = `35.20%`** vs. **`Base` = `35.07%`** (every RL seed beats SFT by `+2.6` to `+4.0 pp`).
 3. **SFT Entropy Collapse, Shift-Regime Crossover & OOD `pass@8`/`Maj@8` Implosion:**
    - Template SFT leads within Spider-schema lexical shifts (`Spider-DK/Realistic`), then stalls on cross-benchmark enterprise BIRD (`35.20%`) and **collapses token entropy $22\times$ (`0.882 → 0.040`)**, causing a catastrophic **`-14.3 pp` `pass@8` drop below Base** on Full BIRD-500 (`51.5% → 37.2%` vs. `54.7%` RL) and a **`-6.06 pp` drop on Full BIRD-1534 execution-guided `Maj@8`** (`47.20% → 41.13%`, $p=1.2\times 10^{-6}$).
@@ -23,7 +23,7 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
 4. **Base-Capability Threshold Across Scales (`1.5B→3B`) & Families (`Llama-3.2-3B`):**
    - On weaker $\sim 20\%$ BIRD bases (`Qwen2.5-Coder-1.5B` `22.23%`, `Llama-3.2-3B` `19.95%`), online RL still yields significant BIRD-1534 gains (`+3.19 pp` at 1.5B; `+3.59 pp` Shaped and **`+4.30 pp` Sparse [`24.25%`]** on `Llama-3.2-3B`, $p\le 9.2\times 10^{-6}$), Shaped beats Sparse across all 3 splits at 1.5B and by `+3.02 pp` on `Llama-3.2` Spider ($p_{\text{Holm}}=0.045$), and RL cuts `Llama-3.2` schema hallucination by `-6.8` to `-6.9 pp` vs. SFT (`27.8%–28.0%` vs. `34.8%`).
 5. **Untrained CoT-Tax Prompt Calibration & Merged-LoRA Deployment:**
-   - Direct-SQL calibration exposes a `-6.85 pp` (3B: `41.92%` vs. `35.07%`) to `-17.54 pp` (`Llama-3.1-8B`: `36.18%` vs. `18.64%`) untrained `<think>` greedy penalty, of which online RL recovers 83% while unlocking superior test-time scaling (`52.22%` vs. `49.09%` `Maj@8`). Merging LoRA (`--merge-lora`) on a single Tesla T4 cuts `DAPO-LowKL` latency to **`184.2 ms`** (`680.7 tok/s`) on Spider-1034 and **`436.4 ms`** (`345.9 tok/s`, `40.94%` Set EX) on BIRD-1534 — **37% faster than dual-T4 FP16 `Think2SQL-7B` (`691 ms`)**, with `Q4_K_M` GGUF running locally in 1.8 GB.
+   - Direct-SQL calibration exposes a `-6.85 pp` (3B: `41.92%` vs. `35.07%`) to `-17.54 pp` (`Llama-3.1-8B`: `36.18%` vs. `18.64%`) untrained `<think>` greedy penalty, of which online RL recovers 83% (86% / `40.94%` merged) while unlocking superior test-time scaling (`52.22%` vs. `49.09%` `Maj@8`). Merging LoRA (`--merge-lora`) on a single Tesla T4 cuts `DAPO-LowKL` latency to **`184.2 ms`** (`680.7 tok/s`) on Spider-1034 and **`436.4 ms`** (`345.9 tok/s`, `40.94%` Set EX) on BIRD-1534 — **37% faster than dual-T4 FP16 `Think2SQL-7B` (`691 ms`)**, with `Q4_K_M` GGUF running locally in 1.8 GB.
 
 ---
 
@@ -51,7 +51,7 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
 | *`Think2SQL-7B` (In-domain BIRD-Train RL, FP16 TP=2)* | *76.40%* | *---* | *---* | *---* | *54.56%* | *50.72%* | *---* | *691 ms* |
 | *`Arctic-Text2SQL-R1-7B` (OmniSQL-2.5M+BIRD, FP16 TP=2)* | *80.75%* | *---* | *---* | *---* | *58.21%* | *53.39%* | *---* | *1,132 ms* |
 
-*\*Measured on `Spider-1026` subset.*
+*All rows evaluated on unmodified `Spider-Dev` ($n=1{,}034$) and full `BIRD-Dev` ($n=1{,}534$).*
 
 ---
 
@@ -73,6 +73,20 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
 
 ---
 
+## Repository Structure
+
+```text
+├── src/verisql/          # Core package: VM-opcode SQLite sandbox, sqlglot AST rewards,
+│                         # GRPO/Dr.GRPO/DAPO/SFT/DPO trainers, unified vLLM evaluator, GGUF export
+├── configs/              # All 27 reproducible YAML training configurations
+├── tests/                # Unit tests for sandbox safety, AST gating, rewards, and resume logic
+├── scripts/              # Statistical audit (McNemar/Holm/BH) and PaperBanana figure generation
+├── demos/                # Tier 1 CLI Arena, Tier 2 HF Space, Tier 3 zero-backend WebGPU + sql.js demo
+├── kaggle/               # Generic dual-T4 training, evaluation, and dataset bundle templates
+├── docs/                 # Publication figures, statistical_analysis.json, and full_experimental_ledger.md
+└── paper/                # TMLR LaTeX source (main.tex, references.bib, tmlr.sty) and preprint PDF
+```
+
 ## Quickstart, Verification & Reproduction
 
 ```bash
@@ -82,12 +96,11 @@ uv run ruff check src tests scripts/
 uv run pytest -q
 
 # 2. Recompute complete McNemar + Holm-Bonferroni + 3-seed statistics & PaperBanana figures
-PYTHONPATH=scripts uv run --with matplotlib --with numpy python scripts/stats_and_errors.py
-PYTHONPATH=scripts uv run --with matplotlib --with numpy python scripts/generate_charts.py
+uv run --with matplotlib --with scipy python scripts/stats_and_errors.py
+uv run --with matplotlib --with scipy python scripts/generate_charts.py
 
-# 3. Compile camera-ready and double-blind TMLR PDFs (requires tectonic)
+# 3. Compile TMLR preprint PDF (requires tectonic)
 cd paper && tectonic -X compile main.tex && mv main.pdf VeriSQL_3B_Paper.pdf
-tectonic -X compile main_anonymous.tex && mv main_anonymous.pdf VeriSQL_3B_Anonymous.pdf
 
 # 4. Tier 3 Zero-Backend Browser Demo (Live SQLite WASM + WebGPU + Ollama)
 python3 -m http.server 8080 --directory demos/tier3_webgpu_browser

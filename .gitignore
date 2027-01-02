@@ -22,3 +22,16 @@ wandb/
 *.pt
 *.zip
 *.tar.gz
+
+# Local build intermediates & double-blind review exports
+paper/main.pdf
+paper/VeriSQL_3B_Anonymous.pdf
+paper/_anon_driver.*
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+.licenses/
+access_token*
+

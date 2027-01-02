@@ -416,8 +416,10 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
     ax2.grid(True, alpha=0.6, zorder=0)
     ax2.legend(loc="lower left", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=8.1)
 
-    fig.tight_layout(w_pad=1.8)
-    _save_both(fig, "passk_and_ood_suite")
+    fig.tight_layout(w_pad=1.8, rect=[0.0, 0.03, 1.0, 1.0])
+    fig.savefig(FIG_DIR / "passk_and_ood_suite.pdf", bbox_inches="tight", pad_inches=0.22, facecolor="#ffffff")
+    fig.savefig(FIG_DIR / "passk_and_ood_suite.png", bbox_inches="tight", pad_inches=0.22, facecolor="#ffffff", dpi=240)
+    plt.close(fig)
 
 
 def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:

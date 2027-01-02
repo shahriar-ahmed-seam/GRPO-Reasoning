@@ -815,9 +815,11 @@ def plot_difficulty_heatmap(splits: dict[str, dict[str, Any]]) -> None:
             ax.text(j, i, f"{v:.1f}%", ha="center", va="center", color=txt_color, fontweight="bold", fontsize=9.0)
 
     cbar = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
-    cbar.set_label("Execution Accuracy EX@1 (%)")
-    fig.tight_layout()
-    _save_both(fig, "difficulty_breakdown")
+    cbar.set_label("Execution Accuracy EX@1 (%)", labelpad=8)
+    fig.tight_layout(rect=[0.0, 0.0, 0.96, 1.0])
+    fig.savefig(FIG_DIR / "difficulty_breakdown.pdf", bbox_inches="tight", pad_inches=0.24, facecolor="#ffffff")
+    fig.savefig(FIG_DIR / "difficulty_breakdown.png", bbox_inches="tight", pad_inches=0.24, facecolor="#ffffff", dpi=240)
+    plt.close(fig)
 
 
 def main() -> None:

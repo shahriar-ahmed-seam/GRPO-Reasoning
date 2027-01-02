@@ -1,4 +1,4 @@
-\documentclass[11pt]{article}
+\documentclass[10pt]{article}
 
 \newif\ifanonymous
 \ifdefined\BuildAnonymous
@@ -7,27 +7,29 @@
   \anonymousfalse
 \fi
 
-\usepackage[T1]{fontenc}
+\ifanonymous
+  \usepackage{tmlr}
+\else
+  \usepackage[preprint]{tmlr}
+\fi
+
 \usepackage[utf8]{inputenc}
-\usepackage[margin=0.95in]{geometry}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{xcolor}
 \usepackage{hyperref}
+\usepackage{url}
 \usepackage{enumitem}
 \usepackage{listings}
 \usepackage{caption}
 \usepackage{placeins}
 \usepackage{microtype}
-\usepackage[numbers,sort&compress]{natbib}
 
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{4.8pt}
 \setlength{\emergencystretch}{2.5em}
 \setlength{\bibsep}{3.5pt}
-\captionsetup{font=small,labelfont=bf,skip=6pt}
+\captionsetup{font=small,labelfont=bf,skip=5pt}
 
 \hypersetup{
   colorlinks=true,
@@ -35,7 +37,7 @@
   citecolor=blue!60!black,
   urlcolor=blue!60!black,
   pdftitle={VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning},
-  pdfauthor={\ifanonymous Anonymous Authors\else Shahriar Ahmed Seam\fi}
+  pdfauthor={\ifanonymous \else Shahriar Ahmed Seam\fi}
 }
 
 \lstset{
@@ -48,27 +50,16 @@
   language=SQL
 }
 
+\title{VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning --- Causal De-Confounding, SFT Entropy Collapse, and Zero-Shot Enterprise Transfer}
+
+\author{\name Shahriar Ahmed Seam \email 2005093@ugrad.cse.buet.ac.bd \\
+  \addr Department of Computer Science and Engineering\\
+  Bangladesh University of Engineering and Technology (BUET), Dhaka, Bangladesh\\
+  Code \& Artifacts: \url{https://github.com/shahriar-ahmed-seam/GRPO-Reasoning}}
+
 \begin{document}
 
-% --- TMLR-style Clean Single-Column Header Block ---
-\noindent\rule{\textwidth}{1.5pt}
-\vspace{4pt}
-\begin{center}
-  {\LARGE\bfseries VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning --- Causal De-Confounding, SFT Entropy Collapse, and Zero-Shot Enterprise Transfer\par}
-  \vspace{10pt}
-  \ifanonymous
-    {\large\bfseries Anonymous Authors}\\[3pt]
-    {\normalsize Paper under double-blind peer review}\\[2pt]
-    {\small\texttt{https://anonymous.4open.science/r/VeriSQL-3B}}
-  \else
-    {\large\bfseries Shahriar Ahmed Seam}\\[3pt]
-    {\normalsize Department of Computer Science and Engineering\\Bangladesh University of Engineering and Technology (BUET), Dhaka, Bangladesh}\\[2pt]
-    {\small\texttt{2005093@ugrad.cse.buet.ac.bd} \quad$\cdot$\quad \texttt{https://github.com/shahriar-ahmed-seam/GRPO-Reasoning}}
-  \fi
-\end{center}
-\vspace{2pt}
-\noindent\rule{\textwidth}{0.8pt}
-\vspace{4pt}
+\maketitle
 
 \begin{abstract}
 \noindent Compact open-weight language models ($\le 3$B) enable private, sub-second Text-to-SQL on laptops and browser WebGPU runtimes, yet post-training them to transfer \emph{zero-shot} from academic schemas (\textbf{Spider}) to noisy enterprise databases (\textbf{BIRD}) under dual-T4 QLoRA budgets remains poorly understood. We present \textbf{VeriSQL-3B}, an open-source execution-verified RL (RLVR) system combining a CUDA/vLLM-safe immutable SQLite pool bounded by deterministic VM-opcode limits (\texttt{set\_progress\_handler}) with a CTE-aware \texttt{sqlglot} AST hierarchical reward. Across \textbf{27 post-training runs} ($\sim 132$ T4 GPU hours spanning \texttt{Qwen2.5-Coder-3B}, \texttt{Qwen2.5-Coder-1.5B}, and \texttt{Llama-3.2-3B}) and \textbf{33 evaluated models} audited on unmodified \textbf{Spider-Dev} ($n=1{,}034$), \textbf{Spider-DK/Syn/Realistic}, full \textbf{BIRD-Dev} ($n=1{,}534$, with and without evidence), and \textbf{BIRD Mini-Dev} ($n=497$), we establish five findings:
@@ -82,25 +73,25 @@
 \section{Introduction}
 \label{sec:intro}
 
-Natural-language interfaces to relational databases (Text-to-SQL) unlock self-service analytics over operational data~\cite{yu2018spider,li2023bird,gao2023dailsql}, yet streaming private enterprise schemas and sample rows to cloud LLM APIs creates recurring inference cost, latency jitter, and data-governance barriers. Compact open-weight code models in the 1.5B--3B class~\cite{hui2024qwen25coder,grattafiori2024llama3} fit comfortably inside 2\,GB under 4-bit quantization for local laptop CPUs and browser WebGPU engines, provided their multi-join relational reasoning and schema fidelity hold up under real-world schema shift.
+Natural-language interfaces to relational databases (Text-to-SQL) unlock self-service analytics over operational data~\citep{yu2018spider,li2023bird,gao2023dailsql}, yet streaming private enterprise schemas and sample rows to cloud LLM APIs creates recurring inference cost, latency jitter, and data-governance barriers. Compact open-weight code models in the 1.5B--3B class~\citep{hui2024qwen25coder,grattafiori2024llama3} fit comfortably inside 2\,GB under 4-bit quantization for local laptop CPUs and browser WebGPU engines, provided their multi-join relational reasoning and schema fidelity hold up under real-world schema shift.
 
-Reinforcement learning with verifiable rewards (RLVR)---driven by Group Relative Policy Optimization (\textbf{GRPO})~\cite{shao2024deepseekmath} and DeepSeek-R1~\cite{deepseekai2025r1}---replaces learned reward models with deterministic execution checkers. Subsequent algorithmic analyses identified subtle failure modes: \citet{liu2025drgrpo} proved that vanilla GRPO's per-sequence length division and group standard-deviation scaling introduce length and difficulty bias (\textbf{Dr.GRPO}); \citet{yu2025dapo} proposed decoupled asymmetric clipping (\textbf{DAPO}); and \citet{chu2025sftmemorizes} posited that supervised fine-tuning (SFT) memorizes in-distribution trajectories while outcome-based RL generalizes under shift---a claim actively debated through \texttt{pass@k} sharpening, data-diversity, and rollout-budget lenses~\cite{yue2025doesrl,du2025reasontorote,ren2026rethinkinggen,hou2026rethinkingsft}.
+Reinforcement learning with verifiable rewards (RLVR)---driven by Group Relative Policy Optimization (\textbf{GRPO})~\citep{shao2024deepseekmath} and DeepSeek-R1~\citep{deepseekai2025r1}---replaces learned reward models with deterministic execution checkers. Subsequent algorithmic analyses identified subtle failure modes: \citet{liu2025drgrpo} proved that vanilla GRPO's per-sequence length division and group standard-deviation scaling introduce length and difficulty bias (\textbf{Dr.GRPO}); \citet{yu2025dapo} proposed decoupled asymmetric clipping (\textbf{DAPO}); and \citet{chu2025sftmemorizes} posited that supervised fine-tuning (SFT) memorizes in-distribution trajectories while outcome-based RL generalizes under shift---a claim actively debated through \texttt{pass@k} sharpening, data-diversity, and rollout-budget lenses~\citep{yue2025doesrl,du2025reasontorote,ren2026rethinkinggen,hou2026rethinkingsft}.
 
-Meanwhile, 2025--2026 produced a surge of Text-to-SQL RLVR systems, including \textbf{Reasoning-SQL}~\cite{pourreza2025reasoningsql}, \textbf{SQL-R1}~\cite{ma2025sqlr1}, \textbf{Think2SQL}~\cite{papicchio2025think2sql}, \textbf{Arctic-Text2SQL-R1}~\cite{yao2025arctic}, \textbf{CSC-SQL}~\cite{sheng2025cscsql}, \textbf{SLM-SQL}~\cite{sheng2025slmsql}, \textbf{ConstrainedSQL}~\cite{chen2025constrainedsql}, \textbf{ReEx-SQL}~\cite{dai2025reexsql}, and \textbf{Progress-SQL}~\cite{zhang2026progresssql} (Table~\ref{tab:lit_positioning}). Nearly all prior pipelines train \emph{in-domain} on BIRD-Train and/or 2.5M synthetic queries~\cite{li2025omnisql} using $8\times 80$\,GB A100/H100 clusters and multi-sample voting. Four fundamental questions remain underexplored for compute-frugal edge RLVR:
+Meanwhile, 2025--2026 produced a surge of Text-to-SQL RLVR systems, including \textbf{Reasoning-SQL}~\citep{pourreza2025reasoningsql}, \textbf{SQL-R1}~\citep{ma2025sqlr1}, \textbf{Think2SQL}~\citep{papicchio2025think2sql}, \textbf{Arctic-Text2SQL-R1}~\citep{yao2025arctic}, \textbf{CSC-SQL}~\citep{sheng2025cscsql}, \textbf{SLM-SQL}~\citep{sheng2025slmsql}, \textbf{ConstrainedSQL}~\citep{chen2025constrainedsql}, \textbf{ReEx-SQL}~\citep{dai2025reexsql}, and \textbf{Progress-SQL}~\citep{zhang2026progresssql} (Table~\ref{tab:lit_positioning}). Nearly all prior pipelines train \emph{in-domain} on BIRD-Train and/or 2.5M synthetic queries~\citep{li2025omnisql} using $8\times 80$\,GB A100/H100 clusters and multi-sample voting. Four fundamental questions remain underexplored for compute-frugal edge RLVR:
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
-  \item \textbf{RQ1 (Shift-Regime Crossover):} When trained \emph{exclusively} on Spider-Train (zero BIRD training queries, zero synthetic LLM SQL) via 4-bit QLoRA~\cite{dettmers2023qlora} on dual 15\,GB Tesla T4 GPUs, how do SFT, offline DPO~\cite{rafailov2023dpo}, online RL, and warm-started SFT$\to$RL behave across \emph{within-family lexical shift} (\texttt{Spider-DK/Syn/Realistic}) versus \emph{cross-benchmark enterprise shift} (\texttt{BIRD-Dev}, $n=1{,}534$)?
+  \item \textbf{RQ1 (Shift-Regime Crossover):} When trained \emph{exclusively} on Spider-Train (zero BIRD training queries, zero synthetic LLM SQL) via 4-bit QLoRA~\citep{dettmers2023qlora} on dual 15\,GB Tesla T4 GPUs, how do SFT, offline DPO~\citep{rafailov2023dpo}, online RL, and warm-started SFT$\to$RL behave across \emph{within-family lexical shift} (\texttt{Spider-DK/Syn/Realistic}) versus \emph{cross-benchmark enterprise shift} (\texttt{BIRD-Dev}, $n=1{,}534$)?
   \item \textbf{RQ2 (Causal Factor De-Confounding):} When holding KL penalty $\beta$, optimization step budget, and random seed strictly constant, how much of online RL's performance stems from asymmetric clipping (\texttt{DAPO}), advantage normalization (\texttt{Dr.GRPO} vs.\ \texttt{GRPO}), AST hierarchical reward shaping, versus KL anchoring strength?
-  \item \textbf{RQ3 (Entropy Collapse \& \texttt{pass@k} Frontier):} How do 1-epoch vs.\ 2-epoch template SFT affect policy token entropy, dead-gradient groups ($\sigma_R=0$), warm-started RL/DPO, and the test-time \texttt{pass@k} reasoning frontier under OOD shift?
+  \item \textbf{RQ3 (Entropy Collapse \& \texttt{pass@k} Frontier):} How do 1-epoch vs.\ 2-epoch template SFT affect policy token entropy, dead-gradient groups ($\sigma_R < 10^{-5}$), warm-started RL/DPO, and the test-time \texttt{pass@k} reasoning frontier under OOD shift?
   \item \textbf{RQ4 (Scale/Family Generality \& Prompt Calibration):} Do these dynamics replicate on smaller (\texttt{Qwen2.5-Coder-1.5B}) and non-Qwen (\texttt{Llama-3.2-3B}) backbones, and how does enforcing explicit \texttt{<think>}/\texttt{<sql>} reasoning compare against zero-tax \texttt{direct\_sql} prompting and published 7B SQL-RL reference anchors under a single unified harness?
 \end{enumerate}
 
-We answer all four questions with \textbf{VeriSQL-3B}, contributing: (i) a CUDA/vLLM-safe VM-opcode SQLite verifier with dual official BIRD Set and strict Multiset scoring; (ii) a CTE-aware \texttt{sqlglot} AST hierarchical reward; (iii) a de-confounded 27-run, 3-backbone, multi-seed empirical study evaluated across 33 models and 5,000+ unique held-out queries with exact index-aligned McNemar tests~\cite{mcnemar1947note}, Holm-Bonferroni~\cite{holm1979simple} and Benjamini-Hochberg~\cite{benjamini1995controlling} corrections, and 10,000-resample bootstrap CIs; and (iv) open-source code, adapters, 1.8\,GB \texttt{Q4\_K\_M} GGUF weights, and a zero-backend WebGPU+\texttt{sql.js} browser demo.
+We answer all four questions with \textbf{VeriSQL-3B}, contributing: (i) a CUDA/vLLM-safe VM-opcode SQLite verifier with dual official BIRD Set and strict Multiset scoring; (ii) a CTE-aware \texttt{sqlglot} AST hierarchical reward; (iii) a de-confounded 27-run, 3-backbone, multi-seed empirical study evaluated across 33 models and 5,000+ unique held-out queries with exact index-aligned McNemar tests~\citep{mcnemar1947note}, Holm-Bonferroni~\citep{holm1979simple} and Benjamini-Hochberg~\citep{benjamini1995controlling} corrections, and 10,000-resample bootstrap CIs; and (iv) open-source code, adapters, 1.8\,GB \texttt{Q4\_K\_M} GGUF weights, and a zero-backend WebGPU+\texttt{sql.js} browser demo.
 
 \section{Related Work and Competitive Positioning}
 \label{sec:related}
 
 \paragraph{Text-to-SQL Benchmarks and Robustness Regimes.}
-\textbf{Spider}~\cite{yu2018spider} established cross-database SQL generation over 200 academic SQLite schemas, motivating targeted robustness benchmarks for domain knowledge (\textbf{Spider-DK}~\cite{gan2021spiderdk}), synonym replacement (\textbf{Spider-Syn}~\cite{gan2021spidersyn}), implicit schema references (\textbf{Spider-Realistic}~\cite{deng2021spiderrealistic}), and structural perturbations (\textbf{Dr.Spider}~\cite{chang2023drspider}). \textbf{BIRD}~\cite{li2023bird} escalated difficulty with noisy enterprise schemas, multi-hundred-MB SQLite databases, and domain-specific calculation formulas (\texttt{evidence}). Crucially, official BIRD evaluation checks duplicate-collapsed Python \texttt{set} equivalence rather than row-multiplicity-preserving multiset comparison---a 3.3--5.4\,pp scoring delta we report transparently across every model.
+\textbf{Spider}~\citep{yu2018spider} established cross-database SQL generation over 200 academic SQLite schemas, motivating targeted robustness benchmarks for domain knowledge (\textbf{Spider-DK}~\citep{gan2021spiderdk}), synonym replacement (\textbf{Spider-Syn}~\citep{gan2021spidersyn}), implicit schema references (\textbf{Spider-Realistic}~\citep{deng2021spiderrealistic}), and structural perturbations (\textbf{Dr.Spider}~\citep{chang2023drspider}). \textbf{BIRD}~\citep{li2023bird} escalated difficulty with noisy enterprise schemas, multi-hundred-MB SQLite databases, and domain-specific calculation formulas (\texttt{evidence}). Crucially, official BIRD evaluation checks duplicate-collapsed Python \texttt{set} equivalence rather than row-multiplicity-preserving multiset comparison---a 3.3--5.4\,pp scoring delta we report transparently across every model.
 
 \begin{table}[t]
 \centering
@@ -111,13 +102,13 @@ We answer all four questions with \textbf{VeriSQL-3B}, contributing: (i) a CUDA/
 \toprule
 \textbf{System} & \textbf{Scale} & \textbf{RL / Reward Design} & \textbf{Training Corpus \& Hardware} & \textbf{Decoding / Transfer Regime} \\
 \midrule
-Reasoning-SQL~\cite{pourreza2025reasoningsql} & 3B--14B & GRPO + 6 partial (incl.\ LLM judge) & BIRD-Train ($>$8k); multi-GPU & In-domain BIRD + Spider-DK/Syn \\
-SQL-R1~\cite{ma2025sqlr1} & 3B--14B & SFT + GRPO (4-part progressive) & SynSQL-2.5M subset; $8\times 80$\,GB & Self-consistency \texttt{Maj@8} \\
-Think2SQL~\cite{papicchio2025think2sql} & 3B--14B & GRPO + dense QATCH/RGATE & BIRD-Train (9.4k) + LLM CoT & In-domain BIRD reward-density study \\
-Arctic-Text2SQL-R1~\cite{yao2025arctic} & 7B--32B & GRPO + binary EX + empty filter & OmniSQL-2.5M init + BIRD/Spider & Large-scale in-domain + multi-benchmark \\
-CSC-SQL / SLM-SQL~\cite{sheng2025cscsql,sheng2025slmsql} & 0.5B--3B & SFT + GRPO + merge revision & SynSQL-2.5M + BIRD-Train & 16--64 samples + revision LLM \\
-ConstrainedSQL~\cite{chen2025constrainedsql} & 3B--7B & Primal-dual constrained GRPO & SynSQL-Complex-5K & In-domain + Lagrangian constraints \\
-ReEx-SQL / Progress~\cite{dai2025reexsql,zhang2026progresssql} & 7B--14B & Multi-turn exec / ODT tree align & Spider + BIRD; $8\times$A800 & Multi-turn tree/iterative decoding \\
+Reasoning-SQL~\citep{pourreza2025reasoningsql} & 3B--14B & GRPO + 6 partial (incl.\ LLM judge) & BIRD-Train ($>$8k); multi-GPU & In-domain BIRD + Spider-DK/Syn \\
+SQL-R1~\citep{ma2025sqlr1} & 3B--14B & SFT + GRPO (4-part progressive) & SynSQL-2.5M subset; $8\times 80$\,GB & Self-consistency \texttt{Maj@8} \\
+Think2SQL~\citep{papicchio2025think2sql} & 3B--14B & GRPO + dense QATCH/RGATE & BIRD-Train (9.4k) + LLM CoT & In-domain BIRD reward-density study \\
+Arctic-Text2SQL-R1~\citep{yao2025arctic} & 7B--32B & GRPO + binary EX + empty filter & OmniSQL-2.5M init + BIRD/Spider & Large-scale in-domain + multi-benchmark \\
+CSC-SQL / SLM-SQL~\citep{sheng2025cscsql,sheng2025slmsql} & 0.5B--3B & SFT + GRPO + merge revision & SynSQL-2.5M + BIRD-Train & 16--64 samples + revision LLM \\
+ConstrainedSQL~\citep{chen2025constrainedsql} & 3B--7B & Primal-dual constrained GRPO & SynSQL-Complex-5K & In-domain + Lagrangian constraints \\
+ReEx-SQL / Progress~\citep{dai2025reexsql,zhang2026progresssql} & 7B--14B & Multi-turn exec / ODT tree align & Spider + BIRD; $8\times$A800 & Multi-turn tree/iterative decoding \\
 \midrule
 \textbf{VeriSQL-3B (Ours)} & \textbf{1.5B--3B} & \textbf{De-confounded SFT / DPO / GRPO / Dr.GRPO / DAPO} & \textbf{Spider-Train only (0 synth, 0 BIRD); $2\times$T4 15\,GB} & \textbf{Single-pass \texttt{EX@1} + \texttt{pass@8}/\texttt{Maj@8}; 0-shot BIRD-1534} \\
 \bottomrule
@@ -126,7 +117,7 @@ ReEx-SQL / Progress~\cite{dai2025reexsql,zhang2026progresssql} & 7B--14B & Multi
 \end{table}
 
 \paragraph{RLVR, Dense vs.\ Sparse Rewards, and the SFT-vs-RL Generalization Debate.}
-Prompt-engineering pipelines~\cite{gao2023dailsql,talaei2024chess,pourreza2024chasesql} and synthetic pretraining frameworks~\cite{li2024codes,li2025omnisql,qu2025share,agarwal2026fromicltosft,chen2023sqlerror} rely heavily on frontier teacher distillation. Within verifiable RL~\cite{shao2024deepseekmath,deepseekai2025r1,ahmadian2024rloo,gajjar2025cognisql,kulkarni2025reinforcing,he2025starsql}, \citet{yao2025arctic} found binary execution rewards sufficient at 7B--32B scale after OmniSQL pretraining, whereas \citet{papicchio2025think2sql} and \citet{pourreza2025reasoningsql} showed compact models benefit from dense partial execution feedback. Our controlled study reconciles both views by testing Sparse vs.\ Shaped RL across both 3B (3 seeds) and 1.5B scales, directly benchmarking \texttt{Arctic-Text2SQL-R1-7B} and \texttt{Think2SQL-7B} under our identical evaluator, and connecting SFT's OOD \texttt{pass@8} implosion to recent critiques of RLVR generalization~\cite{chu2025sftmemorizes,yue2025doesrl,du2025reasontorote,ren2026rethinkinggen,hou2026rethinkingsft,meng2024simpo}.
+Prompt-engineering pipelines~\citep{gao2023dailsql,talaei2024chess,pourreza2024chasesql} and synthetic pretraining frameworks~\citep{li2024codes,li2025omnisql,qu2025share,agarwal2026fromicltosft,chen2023sqlerror} rely heavily on frontier teacher distillation. Within verifiable RL~\citep{shao2024deepseekmath,deepseekai2025r1,ahmadian2024rloo,gajjar2025cognisql,kulkarni2025reinforcing,he2025starsql}, \citet{yao2025arctic} found binary execution rewards sufficient at 7B--32B scale after OmniSQL pretraining, whereas \citet{papicchio2025think2sql} and \citet{pourreza2025reasoningsql} showed compact models benefit from dense partial execution feedback. Our controlled study reconciles both views by testing Sparse vs.\ Shaped RL across both 3B (3 seeds) and 1.5B scales, directly benchmarking \texttt{Arctic-Text2SQL-R1-7B} and \texttt{Think2SQL-7B} under our identical evaluator, and connecting SFT's OOD \texttt{pass@8} implosion to recent critiques of RLVR generalization~\citep{chu2025sftmemorizes,yue2025doesrl,du2025reasontorote,ren2026rethinkinggen,hou2026rethinkingsft,meng2024simpo}.
 
 \section{Methodology}
 \label{sec:method}
@@ -142,7 +133,7 @@ Prompt-engineering pipelines~\cite{gao2023dailsql,talaei2024chess,pourreza2024ch
 Figure~\ref{fig:architecture} outlines the VeriSQL-3B pipeline. For each SQLite database $D$, we serialize lexicographically sorted \texttt{CREATE TABLE} DDL statements (preserving primary/foreign keys) plus $k=2$ representative sample rows per table (cells truncated at 48 chars) so the policy observes exact literal encodings. On BIRD, official \texttt{evidence} hints are appended in a dedicated \texttt{\#\#\# Domain Evidence} block (or stripped verbatim in our No-Evidence stress tests). Our default \texttt{think\_xml} prompt instructs the policy to reason inside \texttt{<think>...</think>} and emit a single read-only \texttt{SELECT}/\texttt{WITH} query inside \texttt{<sql>...</sql>}. To audit formatting failures cleanly versus semantic errors on untuned baselines and external 7B models (e.g., \texttt{Arctic-Text2SQL-R1-7B}, which emits Markdown SQL fences), our evaluator applies a deterministic 4-stage extraction ladder (\texttt{strict\_xml} $\to$ \texttt{loose\_xml} $\to$ last \texttt{```sql} fence $\to$ post-\texttt{</think>} \texttt{SELECT}/\texttt{WITH}) while logging \texttt{strict\_format\_rate} separately. To quantify the \emph{untrained CoT tax}, we additionally evaluate a \texttt{direct\_sql} prompt style requesting a bare SQL query with zero chain-of-thought.
 
 \subsection{CUDA-Safe VM-Opcode SQLite Sandbox and Dual Equivalence Scoring}
-Executing untrusted SQL rollouts inside an online RL loop with colocated vLLM~\cite{kwon2023vllm} workers triggers two systems hazards: (1) unindexed Cartesian joins hang naive cursors indefinitely, and (2) POSIX \texttt{SIGALRM} or \texttt{fork}-based process pools deadlock multithreaded CUDA runtimes. We resolve both by opening every database via an immutable read-only URI (\texttt{file:path?mode=ro\&immutable=1}) with \texttt{PRAGMA query\_only=ON} and \texttt{PRAGMA temp\_store=MEMORY} inside a persistent \texttt{ThreadPoolExecutor} (SQLite's C VM releases Python's GIL). Every connection installs \texttt{conn.set\_progress\_handler} every 10,000 VM opcodes, deterministically aborting queries above $2\times 10^6$ VM opcodes (1.5\,s) during training or $2\times 10^7$ opcodes (10.0\,s) during evaluation. Gold queries $y^*$ are executed once offline to cache \texttt{GoldSignature} hashes (floats normalized to $10^{-4}$ tolerance) supporting two exactness criteria simultaneously: (i) \textbf{Official BIRD Set EX@1} (duplicate-collapsed tuple set equality matching BIRD \texttt{evaluation.py}) and (ii) \textbf{Strict Multiset EX@1} (row-multiplicity-preserving, respecting top-level \texttt{ORDER BY}).
+Executing untrusted SQL rollouts inside an online RL loop with colocated vLLM~\citep{kwon2023vllm} workers triggers two systems hazards: (1) unindexed Cartesian joins hang naive cursors indefinitely, and (2) POSIX \texttt{SIGALRM} or \texttt{fork}-based process pools deadlock multithreaded CUDA runtimes. We resolve both by opening every database via an immutable read-only URI (\texttt{file:path?mode=ro\&immutable=1}) with \texttt{PRAGMA query\_only=ON} and \texttt{PRAGMA temp\_store=MEMORY} inside a persistent \texttt{ThreadPoolExecutor} (SQLite's C VM releases Python's GIL). Every connection installs \texttt{conn.set\_progress\_handler} every 10,000 VM opcodes, deterministically aborting queries above $2\times 10^6$ VM opcodes (1.5\,s) during training or $2\times 10^7$ opcodes (10.0\,s) during evaluation. Gold queries $y^*$ are executed once offline to cache \texttt{GoldSignature} hashes (floats normalized to $10^{-4}$ tolerance) supporting two exactness criteria simultaneously: (i) \textbf{Official BIRD Set EX@1} (duplicate-collapsed tuple set equality matching BIRD \texttt{evaluation.py}) and (ii) \textbf{Strict Multiset EX@1} (row-multiplicity-preserving, respecting top-level \texttt{ORDER BY}).
 
 \subsection{Anti-Reward-Hacking Hierarchical SQL Reward}
 Naively rewarding executable SQL allows a policy on hard prompts to output \texttt{SELECT 1;} and harvest execution bonuses without touching the schema. Using \texttt{sqlglot} AST inspection (explicitly subtracting CTE aliases so only physical prompt tables satisfy $\text{grounded}$), our shaped reward $R(x, y) \in [-0.50, +1.95]$ enforces strict hierarchical gating:
@@ -156,7 +147,7 @@ R(x, y) =\;& R_{\text{fmt}}(y) + \mathbb{I}[\text{fmt\_ok}] \cdot \Big( R_{\text
 where $R_{\text{fmt}} \in \{-0.50, +0.15\}$ enforces strict XML formatting; $R_{\text{ast}} \in [0, +0.20]$ awards $+0.10$ for a single read-only \texttt{SELECT}/\texttt{WITH} AST plus $+0.10$ ($+0.04$ partial) for physical table grounding; $R_{\text{exec}} \in \{-0.10, +0.20\}$ penalizes SQLite runtime/VM-timeout errors and rewards clean execution whenever $\text{grounded}$ holds; $R_{\text{sig}} \in [0, +0.25]$ combines $+0.10$ column arity, $+0.05$ non-emptiness match, and $+0.10 \times J(T(y), T(y^*))$ sample-token Jaccard overlap; $R_{\text{match}} \in \{0, +1.25\}$ grants strict multiset exact match; and $R_{\text{eff}} \in [0, +0.15]$ (gated on $\mathbb{I}[\text{exact}]$) rewards avoiding \texttt{SELECT *}, VM-opcode efficiency relative to $y^*$, and concise reasoning ($40 \le |\text{think}| \le 1{,}800$ chars). Sparse RL zeros all intermediate terms: $R_{\text{sparse}} = R_{\text{fmt}} + \mathbb{I}[\text{fmt\_ok}] \cdot 1.50\,\mathbb{I}[\text{exact}]$.
 
 \subsection{Post-Training Objectives and De-Confounding Matrix}
-Online RL samples $G=6$ rollouts per prompt (\texttt{per\_device\_train\_batch\_size=1}, \texttt{grad\_accum=6}; 5,400 live rollouts over 900 steps; 3,600 over 600 steps). We isolate four algorithmic axes: (1) \textbf{Vanilla GRPO}~\cite{shao2024deepseekmath} ($\sigma_R$ scaling + per-sequence length division), (2) \textbf{Dr.GRPO}~\cite{liu2025drgrpo} (\texttt{scale\_rewards=False}, length-unbiased loss), (3) \textbf{DAPO}~\cite{yu2025dapo} (decoupled asymmetric clipping $\epsilon_{\text{low}}=0.20, \epsilon_{\text{high}}=0.28$), and (4) \textbf{KL regularization} ($\beta=0.001$ vs.\ $0.004$ vs.\ $0.04$), alongside 1-ep/2-ep SFT, cold vs.\ warm-started DPO, and 1-ep/2-ep SFT$\to$Dr.GRPO.
+Online RL samples $G=6$ rollouts per prompt (\texttt{per\_device\_train\_batch\_size=1}, \texttt{grad\_accum=6}; 5,400 live rollouts over 900 steps; 3,600 over 600 steps). We isolate four algorithmic axes: (1) \textbf{Vanilla GRPO}~\citep{shao2024deepseekmath} ($\sigma_R$ scaling + per-sequence length division), (2) \textbf{Dr.GRPO}~\citep{liu2025drgrpo} (\texttt{scale\_rewards=False}, length-unbiased loss), (3) \textbf{DAPO}~\citep{yu2025dapo} (decoupled asymmetric clipping $\epsilon_{\text{low}}=0.20, \epsilon_{\text{high}}=0.28$), and (4) \textbf{KL regularization} ($\beta=0.001$ vs.\ $0.004$ vs.\ $0.04$), alongside 1-ep/2-ep SFT, cold vs.\ warm-started DPO, and 1-ep/2-ep SFT$\to$Dr.GRPO.
 
 \section{Experimental Setup and Compute Telemetry}
 \label{sec:setup}
@@ -169,7 +160,7 @@ Every post-trained model trains strictly on \textbf{Spider-Train} (140 databases
 \end{itemize}
 
 \paragraph{Hardware, Fair AWQ/FP16 Baselines, and Statistical Protocol.}
-Appendix Table~\ref{tab:telemetry} details all 27 training runs ($\sim 132$ single-T4 GPU hours using 4-bit NF4 QLoRA $r=32, \alpha=32$ via Unsloth + colocated vLLM). All held-out greedy evaluations ($T=0$, \texttt{max\_model\_len=4096}, \texttt{max\_tokens=512} plus \texttt{1024} calibration) run in vLLM. To eliminate slow \texttt{bitsandbytes} latency confounds, we benchmark untuned 7B/8B baselines using native vLLM \textbf{AWQ-INT4}~\cite{lin2024awq} kernels (\texttt{Qwen2.5-Coder-7B-Instruct-AWQ}, \texttt{Qwen2.5-7B-Instruct-AWQ}, \texttt{Meta-Llama-3.1-8B-Instruct-AWQ-INT4}) and evaluate published in-domain 7B SQL-RL ceilings (\texttt{Snowflake/Arctic-Text2SQL-R1-7B}, \texttt{Think2SQL-7B}) in native FP16 via \texttt{--tp 2} across dual T4s. All latency comparisons in Table~\ref{tab:main_results} and Figure~\ref{fig:pareto} strictly use single/dual NVIDIA Tesla T4 measurements (supplementary Spider-OOD, unified Spider-1034, and BIRD-1534 \texttt{pass@8} accuracy-only splits ran on Modal L40S without mixing latencies). Statistical inference uses 10,000-resample bootstrap 95\% CIs, index-aligned exact two-sided McNemar tests~\cite{mcnemar1947note}, and step-down Holm-Bonferroni~\cite{holm1979simple} and Benjamini-Hochberg~\cite{benjamini1995controlling} corrections.
+Appendix Table~\ref{tab:telemetry} details all 27 training runs ($\sim 132$ single-T4 GPU hours using 4-bit NF4 QLoRA $r=32, \alpha=32$ via Unsloth + colocated vLLM). All held-out greedy evaluations ($T=0$, \texttt{max\_model\_len=4096}, \texttt{max\_tokens=512} plus \texttt{1024} calibration) run in vLLM. To eliminate slow \texttt{bitsandbytes} latency confounds, we benchmark untuned 7B/8B baselines using native vLLM \textbf{AWQ-INT4}~\citep{lin2024awq} kernels (\texttt{Qwen2.5-Coder-7B-Instruct-AWQ}, \texttt{Qwen2.5-7B-Instruct-AWQ}, \texttt{Meta-Llama-3.1-8B-Instruct-AWQ-INT4}) and evaluate published in-domain 7B SQL-RL ceilings (\texttt{Snowflake/Arctic-Text2SQL-R1-7B}, \texttt{Think2SQL-7B}) in native FP16 via \texttt{--tp 2} across dual T4s. All latency comparisons in Table~\ref{tab:main_results} and Figure~\ref{fig:pareto} strictly use single/dual NVIDIA Tesla T4 measurements (supplementary Spider-OOD, unified Spider-1034, and BIRD-1534 \texttt{pass@8} accuracy-only splits ran on Modal L40S without mixing latencies). Statistical inference uses 10,000-resample bootstrap 95\% CIs, index-aligned exact two-sided McNemar tests~\citep{mcnemar1947note}, and step-down Holm-Bonferroni~\citep{holm1979simple} and Benjamini-Hochberg~\citep{benjamini1995controlling} corrections.
 
 \section{Results and Empirical Analysis}
 \label{sec:results}
@@ -214,7 +205,7 @@ Appendix Table~\ref{tab:telemetry} details all 27 training runs ($\sim 132$ sing
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{../docs/figures/leaderboard_spider_vs_bird.pdf}
-  \caption{\textbf{In-Domain Memorization vs.\ Zero-Shot Enterprise Generalization Across 17 Models.} Vertical dashed line marks \texttt{Base-3B} on full BIRD-Dev ($35.07\%$). While 1-ep/2-ep SFT and warm-start SFT+DPO dominate Spider-Dev ($69.3\%$--$71.8\%$), they stall within $+0.6$\,pp of Base on BIRD-1534. Every permissive-KL online RL variant breaks $38.9\%$--$40.7\%$, led by \texttt{DAPO-LowKL} (\textbf{40.74\%}), surpassing untuned \texttt{Llama-3.1-8B} and \texttt{Qwen2.5-7B}.}
+  \caption{\textbf{In-Domain Memorization vs.\ Zero-Shot Enterprise Generalization Across 17 Models.} Vertical dashed line marks \texttt{Base-3B} on full BIRD-Dev ($35.07\%$). While 1-ep/2-ep SFT and warm-start SFT+DPO dominate Spider-Dev ($69.0\%$--$71.8\%$), they stall within $+0.6$\,pp of Base on BIRD-1534. Every permissive-KL online RL variant breaks $38.9\%$--$40.7\%$, led by \texttt{DAPO-LowKL} (\textbf{40.74\%}), surpassing untuned \texttt{Llama-3.1-8B} and \texttt{Qwen2.5-7B}.}
   \label{fig:leaderboard}
 \end{figure}
 
@@ -306,7 +297,7 @@ A striking regime boundary emerges in Table~\ref{tab:main_results} and Figure~\r
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{../docs/figures/rl_training_curves.pdf}
-  \caption{\textbf{Online RL Training Dynamics Across De-Confounded Objectives.} (Left) 25-step moving-average reward. (Center) Permissive-KL \texttt{DAPO-LowKL} ($\beta=0.001$) achieves the strongest reasoning compression ($260 \to 130$ tokens), whereas high-KL \texttt{DAPO-HighKL} ($\beta=0.04$) remains pinned near $\sim 280$ tokens. (Right) AST shaping reliably lowers dead-gradient prompt groups ($\sigma_R=0$) across both GRPO and Dr.GRPO, whereas 2-epoch SFT cold-start (\texttt{Run 6}) stalls above $60\%$ dead groups.}
+  \caption{\textbf{Online RL Training Dynamics Across De-Confounded Objectives.} (Left) 25-step moving-average reward. (Center) Permissive-KL \texttt{DAPO-LowKL} ($\beta=0.001$) achieves the strongest reasoning compression ($260 \to 130$ tokens), whereas high-KL \texttt{DAPO-HighKL} ($\beta=0.04$) remains pinned near $\sim 280$ tokens. (Right) AST shaping reliably lowers dead-gradient prompt groups ($\sigma_R < 10^{-5}$, 50-step MA) across both GRPO and Dr.GRPO, whereas 2-epoch SFT cold-start (\texttt{Run 6}) stalls near $60\%$ dead groups.}
   \label{fig:rl_curves}
 \end{figure}
 
@@ -349,14 +340,14 @@ Table~\ref{tab:deconfound} and Figures~\ref{fig:deconfound}--\ref{fig:rl_curves}
 }
 \end{table}
 
-Table~\ref{tab:passk} and Figure~\ref{fig:passk} (left) provide a sharp mechanistic answer to both the \texttt{pass@k} debate~\cite{yue2025doesrl,chu2025sftmemorizes} and why CoT-RLVR beats bare direct-SQL prompting at test time. (We initially established 3-seed and BIRD-500 \texttt{pass@8} baselines on \texttt{Dr.GRPO-Shaped} before de-confounding identified \texttt{DAPO-LowKL}, then audited both checkpoints alongside \texttt{Base direct\_sql} on full BIRD-1534.) On in-domain Spider-Dev ($n=1{,}026$), SFT and RL both lift \texttt{pass@8} above Base ($84.3\%$ and $83.3\%$ vs.\ $80.6\%$). Under zero-shot enterprise shift, however, three regimes separate decisively:
+Table~\ref{tab:passk} and Figure~\ref{fig:passk} (left) provide a sharp mechanistic answer to both the \texttt{pass@k} debate~\citep{yue2025doesrl,chu2025sftmemorizes} and why CoT-RLVR beats bare direct-SQL prompting at test time. (We initially established 3-seed and BIRD-500 \texttt{pass@8} baselines on \texttt{Dr.GRPO-Shaped} before de-confounding identified \texttt{DAPO-LowKL}, then audited both checkpoints alongside \texttt{Base direct\_sql} on full BIRD-1534.) On in-domain Spider-Dev ($n=1{,}026$), SFT and RL both lift \texttt{pass@8} above Base ($84.3\%$ and $83.3\%$ vs.\ $80.6\%$). Under zero-shot enterprise shift, however, three regimes separate decisively:
 \begin{itemize}[leftmargin=*,itemsep=1.5pt]
   \item \textbf{SFT Collapses Below Base:} 2-epoch SFT plunges $-14.3$\,pp on BIRD-500 \texttt{pass@8} ($51.5\% \to 37.2\%$), $-8.67$\,pp on full BIRD-1534 Official Set \texttt{pass@8} ($59.26\% \to 50.59\%$, $p_{\text{Holm}}=3.1\times 10^{-12}$), and $-6.06$\,pp on execution-guided \texttt{Maj@8} ($47.20\% \to 41.13\%$, $p_{\text{Holm}}=7.3\times 10^{-6}$).
   \item \textbf{Bare \texttt{Base direct\_sql} Plateaus:} Although \texttt{Base-3B direct\_sql} edges CoT-RL at greedy $k=1$ (Table~\ref{tab:calibration}), without structured reasoning diversity its BIRD-1534 \texttt{pass@8} stalls at $59.39\%$---indistinguishable from untuned \texttt{Base think\_xml} ($59.26\%$, $+0.13$\,pp, $p=0.95$)---and its \texttt{Maj@8} caps at $49.09\%$.
   \item \textbf{Asymmetric-Clipping \texttt{DAPO-LowKL} Expands the Frontier Past 7B:} Preserving token entropy ($0.243$), \texttt{Run5b-DAPO-LowKL} reaches \textbf{63.89\%} BIRD-1534 \texttt{pass@8} ($+4.50$\,pp over \texttt{Base direct\_sql}, $p_{\text{Holm}}=6.4\times 10^{-6}$; $+2.61$\,pp over symmetric-clipping \texttt{Dr.GRPO-Shaped}, $p_{\text{Holm}}=0.0031$; $+13.30$\,pp over SFT, $p_{\text{Holm}}=8.6\times 10^{-28}$) and \textbf{52.22\%} execution-guided \texttt{Maj@8} ($+3.13$\,pp over \texttt{Base direct\_sql}, $p_{\text{Holm}}=0.0068$; $+5.02$\,pp over \texttt{Base think\_xml}, $p_{\text{Holm}}=1.9\times 10^{-6}$; \textbf{$+11.08$\,pp over SFT}, $p_{\text{Holm}}=3.4\times 10^{-19}$; $47.72\%$ vs.\ $44.98\%$ \texttt{direct\_sql} and $37.35\%$ SFT under strict multiset)---statistically surpassing untuned \texttt{Qwen2.5-Coder-7B}'s greedy ($49.80\%$, $+2.41$\,pp, $p=0.044$) and edging its zero-tax \texttt{direct\_sql} ($50.07\%$, $+2.15$\,pp, $p=0.074$) using $2.3\times$ fewer parameters and zero BIRD training data.
 \end{itemize}
 
-Training telemetry pinpoints the exact mechanism: 2-epoch SFT on deterministic AST templates drives policy token entropy down $22\times$ ($0.882 \to 0.040$, $98.9\%$ token accuracy), producing $>60\%$ zero-variance groups when initializing \texttt{Run6-SFT(2ep)+DrGRPO} (just $0{:}6$ discordant flips on Spider). Reducing SFT to 1 epoch (\texttt{Run1b}: entropy $0.050$) partially unfreezes warm-started RL (\texttt{Run6b}: entropy recovers $0.033 \to 0.100$, dead groups drop to $49.8\%$, lifting Spider $69.30\% \to 71.05\%$ at $p=0.0039$ and BIRD-1534 $35.66\% \to 36.64\%$), yet \texttt{Run6b} still lags zero-SFT \texttt{Run5b-DAPO-LowKL} by $-4.11$\,pp on BIRD-1534 ($p_{\text{Holm}}=0.0069$). Likewise, warm-starting offline DPO from 1-ep SFT (\texttt{Run2b}) completely repairs cold DPO's collapse ($30.90\% \to 35.59\%$ BIRD-1534, $p_{\text{Holm}}=0.0073$; $70.27\%$ Spider), yet adds zero OOD transfer beyond 1-ep SFT ($-0.07$\,pp, $p=1.000$), confirming that static synthetic preference pairs cannot substitute for live SQLite rollouts.
+Training telemetry pinpoints the exact mechanism: 2-epoch SFT on deterministic AST templates drives policy token entropy down $22\times$ ($0.882 \to 0.040$, $98.9\%$ token accuracy), producing $>60\%$ zero-variance groups when initializing \texttt{Run6-SFT(2ep)+DrGRPO} (just $0{:}6$ discordant flips on Spider). Reducing SFT to 1 epoch (\texttt{Run1b}: entropy $0.050$) partially unfreezes warm-started RL (\texttt{Run6b}: entropy recovers $0.033 \to 0.100$, dead groups drop to $50.2\%$, lifting Spider-1034 $68.96\% \to 70.41\%$ at $p=0.0201$ and BIRD-1534 $35.66\% \to 36.64\%$), yet \texttt{Run6b} still lags zero-SFT \texttt{Run5b-DAPO-LowKL} by $-4.11$\,pp on BIRD-1534 ($p_{\text{Holm}}=0.0069$). Likewise, warm-starting offline DPO from 1-ep SFT (\texttt{Run2b}) completely repairs cold DPO's collapse ($30.90\% \to 35.59\%$ BIRD-1534, $p_{\text{Holm}}=0.0073$; $69.92\%$ Spider-1034), yet adds zero OOD transfer beyond 1-ep SFT ($-0.07$\,pp, $p=1.000$), confirming that static synthetic preference pairs cannot substitute for live SQLite rollouts.
 
 \subsection{Cross-Scale (\texttt{1.5B}) and Cross-Family (\texttt{Llama-3.2-3B}) Capability Threshold}
 
@@ -416,35 +407,27 @@ Table~\ref{tab:crossfamily} and Figure~\ref{fig:deconfound} (right) reveal a coh
 \end{table}
 
 \paragraph{1. Exposing the Untrained CoT Tax (Table~\ref{tab:calibration}).}
-A critical methodological audit uncovers a major blind spot in CoT-RLVR benchmarking: doubling \texttt{max\_tokens} from $512 \to 1{,}024$ barely changes untuned accuracy (\texttt{Base-3B} $53.87\% \to 53.87\%$ Spider; \texttt{Llama-3.1-8B} $11.68\% \to 11.98\%$ BIRD-334), ruling out simple token clipping. However, removing \texttt{<think>} via \texttt{direct\_sql} boosts \texttt{Base-3B} by $+14.02$\,pp on Spider ($67.89\%$, 36 tok, 81\,ms) and $+6.85$\,pp on full BIRD-1534 ($41.92\%$, 53 tok, 242\,ms), and boosts \texttt{Llama-3.1-8B-AWQ} by $+35.39$\,pp on Spider ($65.47\%$) and $+17.54$\,pp on BIRD-1534 ($36.18\%$) by eliminating its $34.1\%$ empty/format failure rate (Figure~\ref{fig:errors}). Crucially: (i) our 3B \texttt{Run5b-DAPO-LowKL} ($40.74\%$ BIRD-1534, $66.15\%$ Spider) \emph{still beats} zero-tax \texttt{Llama-3.1-8B-directsql} ($36.18\%$) and \texttt{Qwen2.5-7B-directsql} ($40.09\%$); (ii) online RL recovers 83\% of the 3B OOD CoT tax ($35.07\% \to 40.74\%$) while delivering auditable \texttt{<think>} traces, whereas 2-ep SFT recovers $0\%$ ($35.20\%$); and (iii) transparently reporting \texttt{Base-3B-directsql} ($41.92\%$, 242\,ms) clarifies that when inspectable reasoning traces are unnecessary, zero-shot direct SQL remains a formidable latency-optimal baseline.
+A critical methodological audit uncovers a major blind spot in CoT-RLVR benchmarking: doubling \texttt{max\_tokens} from $512 \to 1{,}024$ barely changes untuned accuracy (\texttt{Base-3B} $53.87\% \to 53.87\%$ Spider; \texttt{Llama-3.1-8B} $11.68\% \to 11.98\%$ BIRD-334), ruling out simple token clipping. However, removing \texttt{<think>} via \texttt{direct\_sql} boosts \texttt{Base-3B} by $+14.02$\,pp on Spider ($67.89\%$, 36 tok, 81\,ms) and $+6.85$\,pp on full BIRD-1534 ($41.92\%$, 53 tok, 242\,ms), and boosts \texttt{Llama-3.1-8B-AWQ} by $+35.39$\,pp on Spider ($65.47\%$) and $+17.54$\,pp on BIRD-1534 ($36.18\%$) by eliminating its $34.1\%$ empty/format failure rate (Appendix Figure~\ref{fig:errors}). Crucially: (i) our 3B \texttt{Run5b-DAPO-LowKL} ($40.74\%$ BIRD-1534, $66.15\%$ Spider) \emph{still beats} zero-tax \texttt{Llama-3.1-8B-directsql} ($36.18\%$) and \texttt{Qwen2.5-7B-directsql} ($40.09\%$); (ii) online RL recovers 83\% of the 3B OOD CoT tax ($35.07\% \to 40.74\%$) while delivering auditable \texttt{<think>} traces, whereas 2-ep SFT recovers $0\%$ ($35.20\%$); and (iii) transparently reporting \texttt{Base-3B-directsql} ($41.92\%$, 242\,ms) clarifies that when inspectable reasoning traces are unnecessary, zero-shot direct SQL remains a formidable latency-optimal baseline.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\textwidth]{../docs/figures/pareto_accuracy_vs_latency.pdf}
+  \includegraphics[width=0.87\textwidth]{../docs/figures/pareto_accuracy_vs_latency.pdf}
   \caption{\textbf{Accuracy--Latency Pareto Frontier on Single/Dual Tesla T4.} Merging LoRA into FP16 weights (\texttt{--merge-lora}, stars) on a \emph{single} Tesla T4 slashes \texttt{DAPO-LowKL} latency by $52\%$ on Spider ($385 \to 184$\,ms, $66.3\%$) and $38\%$ on full BIRD-1534 ($699 \to 436$\,ms, $40.9\%$)---$37\%$ faster than dual-T4 FP16 \texttt{Think2SQL-7B} ($691$\,ms, \texttt{TP=2}) and $47\%$ faster than \texttt{Qwen2.5-7B-AWQ} ($828$\,ms).}
   \label{fig:pareto}
 \end{figure}
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\textwidth]{../docs/figures/error_taxonomy.pdf}
-  \caption{\textbf{Automated 9-Category Failure Decomposition on Unmodified Spider-1034 and Full BIRD-1534.} On BIRD-1534, \texttt{DAPO-LowKL-3B} achieves the lowest 3B schema hallucination rate (\textbf{24.2\%} vs.\ $26.3\%$ SFT, $29.1\%$ Base, and $34.6\%$ Cold DPO), while untuned \texttt{Llama-3.1-8B} suffers $34.1\%$ empty/format collapse under \texttt{<think>}/\texttt{<sql>}.}
-  \label{fig:errors}
-\end{figure}
-
 \paragraph{2. Merged-LoRA Latency, Failure Decomposition, and Edge Deployment.}
-Figure~\ref{fig:pareto} shows that merging LoRA weights into FP16 prior to vLLM inference (\texttt{--merge-lora}) eliminates runtime adapter overhead on a single Tesla T4, slashing \texttt{Run5b-DAPO-LowKL} median latency by $52\%$ on Spider-1034 ($385 \to 184.2$\,ms, $680.7$\,tok/s, $66.34\%$ EX@1) and $38\%$ on full BIRD-1534 ($699 \to 436.4$\,ms, $345.9$\,tok/s, $40.94\%$ Set EX)---running $37\%$ faster than dual-T4 FP16 \texttt{Think2SQL-7B} ($691$\,ms, \texttt{TP=2}), $47\%$ faster than \texttt{Qwen2.5-7B-AWQ} ($828$\,ms), and $7.2\times$ faster than \texttt{Llama-3.1-8B-AWQ} ($3{,}135$\,ms) (and cutting \texttt{Dr.GRPO} Spider latency by $47\%$, $445 \to 235.4$\,ms). Across full BIRD-1534 (Figure~\ref{fig:errors} and Appendix Figure~\ref{fig:heatmap}), \textbf{Schema Hallucination} is the dominant 3B failure mode; \texttt{Run5b-DAPO-LowKL} reduces it to \textbf{24.2\%} (lowest of all Qwen-3B runs, vs.\ $24.8\%$ Dr.GRPO, $26.3\%$ SFT, $29.1\%$ Base, $34.6\%$ Cold DPO), while nearly doubling 2-epoch SFT on BIRD Challenging ($24.8\%$ vs.\ $14.5\%$) and surging $+6.4$\,pp ahead of SFT on Spider Multi-Join ($46.5\%$ vs.\ $40.1\%$). Exporting our winning 3B adapters to 1.8\,GB \texttt{Q4\_K\_M} GGUF weights preserves 100\% local CPU execution fidelity and powers an open-source, zero-backend browser WebGPU + \texttt{sql.js} demo.
+Figure~\ref{fig:pareto} shows that merging LoRA weights into FP16 prior to vLLM inference (\texttt{--merge-lora}) eliminates runtime adapter overhead on a single Tesla T4, slashing \texttt{Run5b-DAPO-LowKL} median latency by $52\%$ on Spider-1034 ($385 \to 184.2$\,ms, $680.7$\,tok/s, $66.34\%$ EX@1) and $38\%$ on full BIRD-1534 ($699 \to 436.4$\,ms, $345.9$\,tok/s, $40.94\%$ Set EX)---running $37\%$ faster than dual-T4 FP16 \texttt{Think2SQL-7B} ($691$\,ms, \texttt{TP=2}), $47\%$ faster than \texttt{Qwen2.5-7B-AWQ} ($828$\,ms), and $7.2\times$ faster than \texttt{Llama-3.1-8B-AWQ} ($3{,}135$\,ms) (and cutting \texttt{Dr.GRPO} Spider latency by $47\%$, $445 \to 235.4$\,ms). Across full BIRD-1534 (Appendix Figures~\ref{fig:errors}--\ref{fig:heatmap}), \textbf{Schema Hallucination} is the dominant 3B failure mode; \texttt{Run5b-DAPO-LowKL} reduces it to \textbf{24.2\%} (lowest of all Qwen-3B runs, vs.\ $24.8\%$ Dr.GRPO, $26.3\%$ SFT, $29.1\%$ Base, $34.6\%$ Cold DPO), while nearly doubling 2-epoch SFT on BIRD Challenging ($24.8\%$ vs.\ $14.5\%$) and surging $+6.4$\,pp ahead of SFT on Spider Multi-Join ($46.5\%$ vs.\ $40.1\%$). Exporting our winning 3B adapters to 1.8\,GB \texttt{Q4\_K\_M} GGUF weights preserves 100\% local CPU execution fidelity and powers an open-source, zero-backend browser WebGPU + \texttt{sql.js} demo.
 
 \FloatBarrier
 \section{Limitations and Scope Boundaries}
 \label{sec:limitations}
 
-Four explicit boundaries frame our findings:
-\begin{enumerate}[leftmargin=*,itemsep=1.5pt]
+\begin{enumerate}[leftmargin=*,itemsep=0.5pt,topsep=1pt]
   \item \textbf{Deliberate Zero-Shot Spider-Only Training Regime:} Our models never train on BIRD-Train or synthetic multi-million-row SQL corpora; thus they do not compete with in-domain BIRD-trained 7B--32B systems (\texttt{Arctic-Text2SQL-R1-7B}: $58.2\%$; \texttt{Think2SQL-7B}: $54.6\%$) on raw leaderboard accuracy, instead isolating pure zero-shot schema-transfer mechanics.
-  \item \textbf{Single-Turn SQLite Execution:} We focus on single-pass read-only SQLite synthesis rather than multi-turn execution-repair loops~\cite{dai2025reexsql} or PostgreSQL/MySQL dialects.
+  \item \textbf{Single-Turn SQLite Execution:} We focus on single-pass read-only SQLite synthesis rather than multi-turn execution-repair loops~\citep{dai2025reexsql} or PostgreSQL/MySQL dialects.
   \item \textbf{Selective Multi-Seed Coverage:} Full 3-seed replication covers our core \texttt{Dr.GRPO-Shaped} vs.\ \texttt{Dr.GRPO-Sparse} contrast ($39.00\pm 0.41\%$ vs.\ $38.53\pm 0.62\%$ BIRD-1534); extending 3-seed variance bounds to \texttt{DAPO-LowKL} and 1.5B/Llama-3.2 remains valuable future work.
-  \item \textbf{Inspectable CoT vs.\ Direct-SQL Deployment Trade-off:} While \texttt{Base-3B direct\_sql} edges CoT-RL at greedy $k=1$ ($41.92\%$ vs.\ $40.94\%$ merged \texttt{DAPO-LowKL}) with lower single-pass latency ($242$\,ms vs.\ $436$\,ms), it plateaus under test-time sampling ($59.39\%$ \texttt{pass@8}, $49.09\%$ \texttt{Maj@8}) where \texttt{DAPO-LowKL} CoT-RL achieves $63.89\%$ \texttt{pass@8} ($p_{\text{Holm}}=6.4\times 10^{-6}$) and $52.22\%$ \texttt{Maj@8} ($p_{\text{Holm}}=0.0068$). Applying execution-verified RL directly to \texttt{direct\_sql} policies for latency-critical $k=1$ deployments remains a promising extension.
+  \item \textbf{Inspectable CoT vs.\ Direct-SQL Deployment Trade-off:} While \texttt{Base-3B direct\_sql} edges CoT-RL at greedy $k=1$ ($41.92\%$ vs.\ $40.94\%$ merged \texttt{DAPO-LowKL}) with lower single-pass latency ($242$\,ms vs.\ $436$\,ms), it plateaus under test-time sampling ($59.39\%$ \texttt{pass@8}, $49.09\%$ \texttt{Maj@8}) where \texttt{DAPO-LowKL} CoT-RL achieves $63.89\%$ \texttt{pass@8} ($p_{\text{Holm}}=6.4\times 10^{-6}$) and $52.22\%$ \texttt{Maj@8} ($p_{\text{Holm}}=0.0068$). Applying execution-verified RL directly to \texttt{direct\_sql} policies for latency-critical $k=1$ serving remains promising future work.
 \end{enumerate}
 
 \section{Conclusion}
@@ -452,16 +435,19 @@ Four explicit boundaries frame our findings:
 
 We introduced \textbf{VeriSQL-3B}, a CUDA-safe VM-opcode SQLite RLVR framework and 27-run de-confounded empirical study of compact Text-to-SQL reasoning under zero-shot enterprise shift. Evaluating 33 models across Spider, three lexical robustness suites, and full BIRD-Dev ($n=1{,}534$), we showed that (i) removing KL over-anchoring turns asymmetric-clipping \textbf{DAPO-LowKL} into our top 3B specialist (\textbf{40.74\%} LoRA / \textbf{40.94\%} merged BIRD-1534 Set EX, \textbf{29.34\%} without evidence, beating untuned \texttt{Llama-3.1-8B} and \texttt{Qwen2.5-7B} even under zero-tax direct SQL), (ii) advantage normalization is statistically null while AST shaping cuts dead-gradient groups by $-13.2$\,pp across three seeds and helps most at 1.5B scale, (iii) template SFT collapses policy entropy ($0.882 \to 0.040$) and implodes OOD \texttt{pass@8} and \texttt{Maj@8} well below Base whereas \textbf{DAPO-LowKL} expands the frontier to \textbf{63.89\%} \texttt{pass@8} and \textbf{52.22\%} execution-guided \texttt{Maj@8}---outperforming both bare \texttt{Base direct\_sql} ($+3.13$\,pp \texttt{Maj@8}, $p_{\text{Holm}}=0.0068$) and untuned \texttt{Qwen2.5-Coder-7B} ($49.80\%$ greedy, $p=0.044$), and (iv) merging LoRA weights delivers 184\,ms (Spider) and 436\,ms (BIRD) single-T4 inference inside a 1.8\,GB local GGUF footprint.
 
+\subsubsection*{Broader Impact Statement}
+Compact, locally executed Text-to-SQL models reduce the privacy and data-governance risks associated with transmitting proprietary relational schemas and sample rows to cloud LLM APIs. Because automatically generated SQL can still produce semantically incorrect analytics or unintended mutations if misconfigured, production deployments should enforce read-only database connections (\texttt{PRAGMA query\_only=ON}), deterministic execution timeouts, and human review on high-stakes queries.
+
 \FloatBarrier
-\bibliographystyle{plainnat}
 \bibliography{references}
+\bibliographystyle{tmlr}
 
 \clearpage
 \appendix
-\section{Complete Compute Telemetry and Stratified Complexity Matrix}
+\section{Complete Compute Telemetry, Error Taxonomy, and Stratified Complexity}
 \label{app:telemetry}
 
-Table~\ref{tab:telemetry} records the exact hyperparameters, step budgets, random seeds, and logged single-T4 GPU wall hours across all 27 post-training runs, and Figure~\ref{fig:heatmap} provides the programmatically verified 7-column SQL complexity stratification across Spider and full zero-shot BIRD-Dev ($n=1{,}534$).
+Table~\ref{tab:telemetry} records the exact hyperparameters, step budgets, random seeds, and logged single-T4 GPU wall hours across all 27 post-training runs. Figure~\ref{fig:errors} details the automated 9-category failure-mode decomposition across unmodified Spider-1034 and full BIRD-1534, and Figure~\ref{fig:heatmap} provides the programmatically verified 7-column SQL complexity stratification.
 
 \begin{table}[h]
 \centering
@@ -495,7 +481,14 @@ Table~\ref{tab:telemetry} records the exact hyperparameters, step budgets, rando
 }
 \end{table}
 
-\begin{figure}[h]
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\textwidth]{../docs/figures/error_taxonomy.pdf}
+  \caption{\textbf{Automated 9-Category Failure Decomposition on Unmodified Spider-1034 and Full BIRD-1534.} On BIRD-1534, \texttt{DAPO-LowKL-3B} achieves the lowest 3B schema hallucination rate (\textbf{24.2\%} vs.\ $26.3\%$ SFT, $29.1\%$ Base, and $34.6\%$ Cold DPO), while untuned \texttt{Llama-3.1-8B} suffers $34.1\%$ empty/format collapse under \texttt{<think>}/\texttt{<sql>}.}
+  \label{fig:errors}
+\end{figure}
+
+\begin{figure}[p]
   \centering
   \includegraphics[width=0.95\textwidth]{../docs/figures/difficulty_breakdown.pdf}
   \caption{\textbf{Stratified Complexity \& OOD Matrix Across 17 Models (Programmatically Verified).} On full BIRD-1534, 2-epoch SFT actually \emph{regresses below Base} on both Moderate ($20.3\%$ vs.\ $25.0\%$) and Challenging ($14.5\%$ vs.\ $20.0\%$) queries, whereas \texttt{DAPO-LowKL} and \texttt{Dr.GRPO} reach $29.3\%$--$29.7\%$ Moderate ($+9.4$\,pp over SFT) and $24.1\%$--$24.8\%$ Challenging ($+10.3$\,pp over SFT), exceeding \texttt{Qwen2.5-7B} ($28.2\%$ / $18.6\%$).}

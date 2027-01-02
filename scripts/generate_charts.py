@@ -91,8 +91,8 @@ def _setup_neurips_style() -> None:
 
 
 def _save_both(fig: plt.Figure, stem: str) -> None:
-    fig.savefig(FIG_DIR / f"{stem}.pdf", bbox_inches="tight", pad_inches=0.08, facecolor="#ffffff")
-    fig.savefig(FIG_DIR / f"{stem}.png", bbox_inches="tight", pad_inches=0.08, facecolor="#ffffff", dpi=240)
+    fig.savefig(FIG_DIR / f"{stem}.pdf", bbox_inches="tight", pad_inches=0.16, facecolor="#ffffff")
+    fig.savefig(FIG_DIR / f"{stem}.png", bbox_inches="tight", pad_inches=0.16, facecolor="#ffffff", dpi=240)
     plt.close(fig)
 
 

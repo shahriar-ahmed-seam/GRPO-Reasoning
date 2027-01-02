@@ -479,8 +479,8 @@ def plot_error_taxonomy_neurips(
         bbox_to_anchor=(0.5, 1.01),
     )
     fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.90])
-    fig.savefig(FIG_DIR / "error_taxonomy.pdf", bbox_inches="tight", pad_inches=0.08, facecolor="#ffffff")
-    fig.savefig(FIG_DIR / "error_taxonomy.png", bbox_inches="tight", pad_inches=0.08, facecolor="#ffffff")
+    fig.savefig(FIG_DIR / "error_taxonomy.pdf", bbox_inches="tight", pad_inches=0.16, facecolor="#ffffff")
+    fig.savefig(FIG_DIR / "error_taxonomy.png", bbox_inches="tight", pad_inches=0.16, facecolor="#ffffff")
     plt.close(fig)
 
 

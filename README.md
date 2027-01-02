@@ -1,130 +1,94 @@
-# VeriSQL-3B: Execution-Verified Text-to-SQL Reasoning via GRPO
+# VeriSQL-3B: Execution-Verified Reinforcement Learning for Compact Text-to-SQL Reasoning
 
-Post-training **`Qwen/Qwen2.5-Coder-3B-Instruct`** (~1.9 GB `Q4_K_M` GGUF) with online deterministic SQLite execution rewards (**GRPO / Dr.GRPO / DAPO**), running a controlled **5-way ablation (SFT vs. Off-Policy DPO vs. Sparse GRPO vs. Shaped Dr.GRPO vs. High-KL DAPO)** plus a **DeepSeek-R1 Cold-Start (`SFT → Dr.GRPO`)** run across **1,360 held-out queries** (167 live SQLite databases), and benchmarking head-to-head against vanilla **`Qwen2.5-7B-Instruct`** and **`Llama-3.1-8B-Instruct`**.
+**Research Paper:** [VeriSQL_3B_Paper.pdf](paper/VeriSQL_3B_Paper.pdf) | **Double-Blind Submission PDF:** [VeriSQL_3B_Anonymous.pdf](paper/VeriSQL_3B_Anonymous.pdf) | **Full Statistical Ledger:** [docs/full_experimental_ledger.md](docs/full_experimental_ledger.md)
 
-![VeriSQL-3B Ablation Showdown: Spider-Dev vs BIRD Mini-Dev](docs/figures/leaderboard_spider_vs_bird.png)
+Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`**, **`Qwen2.5-Coder-1.5B-Instruct`**, and **`Llama-3.2-3B-Instruct`**) exclusively on clean **Spider-Train** schemas (zero BIRD training queries, zero synthetic LLM SQL) using deterministic live SQLite execution rewards (**GRPO / Dr.GRPO / DAPO**) across **26 post-training runs (~128 single-T4 GPU hours)** and **32 evaluated models** audited on unmodified **Spider-Dev (`n = 1,034`)**, **Spider-DK (`408`)**, **Spider-Syn (`1,034`)**, **Spider-Realistic (`508`)**, **Full BIRD-Dev (`n = 1,534`, with & without evidence)**, and **Full BIRD Mini-Dev (`n = 497`)**.
 
----
-
-## Key Empirical Findings ("SFT Memorizes, RL Generalizes")
-
-1. **3B Specialists Crush Vanilla `Llama-3.1-8B` Everywhere (at 5–10× Lower Latency):**
-   - **`Run4-DrGRPO-Shaped-3B`** beats `Vanilla-Llama-3.1-8B` by **+17.6 pts** on Spider-Dev (`64.4%` vs `46.8%`, `445 ms` vs `4,323 ms`) and **+8.3 pts** on 100% zero-shot OOD BIRD Mini-Dev (`29.0%` vs `20.7%`, `909 ms` vs `7,265 ms`).
-   - **`Run1-SFT-3B`** beats **both** `Vanilla-Llama-3.1-8B` (**+25.3 pts**) and **`Vanilla-Qwen2.5-7B`** (**+6.5 pts**: `72.1%` vs `65.6%`) on Spider-Dev at **7× lower latency** (`274 ms` vs `1,976 ms`).
-2. **"SFT Memorizes, RL Generalizes" — Proven on Live SQLite Schemas:**
-   - On in-distribution **Spider-Dev**, `Run1-SFT-3B` memorizes Spider's clean schema style and reaches **72.1% EX@1**.
-   - On unseen, noisy real-world enterprise schemas (**BIRD Mini-Dev**, zero BIRD training data), `Run1-SFT-3B` overfits and collapses to **24.6% overall / 8.2% Challenging** (worse than the untrained 3B base model's `11.0%` Challenging!).
-   - **`Run4-DrGRPO-Shaped-3B`** generalizes cleanly out-of-distribution: **#1 among all 3B models on BIRD Mini-Dev (`29.0%` overall, `15.1%` Challenging — nearly 2× SFT and tying `Vanilla-Qwen2.5-7B`'s `15.1%`)**.
-3. **Every RL Ablation Lever Validated Cleanly:**
-   - **Schema-Grounded Reward Shaping > Sparse Binary Outcome:** `Run4-DrGRPO-Shaped` beat `Run3-GRPO-Sparse` on both Spider (**+2.3%**) and BIRD (**+1.2%**) by cutting dead zero-variance prompt groups from `43%` down to `29%`.
-   - **Low KL ($\beta=0.001$) > High KL ($\beta=0.04$):** Over-anchoring KL in `Run5-DAPO-HighKL` pinned completions near the base model's ~280-token verbose prior and cost **-8.2 pts** on Spider (`56.2%` vs `64.4%`) and **-5.4 pts** on BIRD (`23.6%` vs `29.0%`).
-   - **Online Execution RL > Offline DPO:** Static offline `Run2-DPO-3B` regressed below the base 3B model on both benchmarks (`53.1%` Spider / `21.9%` BIRD), demonstrating why live online database rollouts matter.
+![VeriSQL-3B Execution-Verified RLVR Architecture](paper/figures/fig1_architecture_paperbanana.png)
 
 ---
 
-## Full Held-Out Leaderboards (Zero DB Overlap with Train)
+## Five Headline Empirical Discoveries
 
-### Spider-Dev (1,026 Unseen Queries — In-Distribution)
-| Model / Run | EX@1 | Valid SQL | Multi-Join EX@1 | Challenging EX@1 | Format OK | Median Latency |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`Run1-SFT-3B`** | **72.1%** | 93.0% | 40.1% | **35.0%** | **100.0%** | **274 ms** |
-| `Vanilla-Qwen2.5-7B` | 65.6% | 93.7% | 45.4% | 35.0% | 99.9% | 1,976 ms |
-| **`Run4-DrGRPO-Shaped-3B`** | **64.4%** | 88.6% | 39.0% | 28.3% | 99.8% | 445 ms |
-| **`Run3-GRPO-Sparse-3B`** | 62.1% | 87.5% | 39.0% | 26.7% | 99.9% | 429 ms |
-| **`Run5-DAPO-HighKL-3B`** | 56.2% | 83.1% | 32.6% | 21.7% | 99.3% | 604 ms |
-| `Base-Qwen2.5-Coder-3B` | 54.4% | 82.5% | 31.4% | 15.0% | 86.7% | 341 ms |
-| **`Run2-DPO-3B`** | 53.1% | 82.1% | 33.1% | 21.7% | 98.6% | 588 ms |
-| `Vanilla-Llama-3.1-8B` | 46.8% | 88.8% | 32.6% | 23.3% | 88.6% | 4,323 ms |
-
-### BIRD Mini-Dev (334 Real-World Schemas — 100% Zero-Shot Out-of-Distribution)
-| Model / Run | EX@1 | Valid SQL | Multi-Join EX@1 | Challenging EX@1 | Format OK | Median Latency |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `Vanilla-Qwen2.5-7B` | 33.8% | 72.5% | 28.3% | 15.1% | 98.8% | 3,360 ms |
-| **`Run4-DrGRPO-Shaped-3B`** | **29.0%** | **60.5%** | 15.0% | **15.1%** | 96.4% | 909 ms |
-| **`Run3-GRPO-Sparse-3B`** | 27.8% | 57.5% | 15.0% | 15.1% | 99.1% | 864 ms |
-| **`Run1-SFT-3B`** | 24.6% | 59.9% | 9.2% | 8.2% | 97.9% | 636 ms |
-| **`Run5-DAPO-HighKL-3B`** | 23.6% | 60.2% | 10.8% | 8.2% | 95.2% | 1,155 ms |
-| `Base-Qwen2.5-Coder-3B` | 23.1% | 59.0% | 10.0% | 11.0% | 68.9% | 716 ms |
-| **`Run2-DPO-3B`** | 21.9% | 53.6% | 17.5% | 16.4% | 94.3% | 1,150 ms |
-| `Vanilla-Llama-3.1-8B` | 20.7% | 67.4% | 15.0% | 12.3% | 81.1% | 7,265 ms |
+1. **De-Confounded Asymmetric Clipping (`DAPO-LowKL`, $\beta=0.001, \epsilon_{\text{high}}=0.28$) Breaks 40% Zero-Shot Full BIRD-Dev at 3B Scale:**
+   - Removing KL over-anchoring ($\beta: 0.04 \to 0.001$) lifts DAPO by **`+10.72 pp` on Spider** ($p_{\text{Holm}}=1.0\times 10^{-15}$) and **`+5.02 pp` on Full BIRD-Dev (`1,534`)** ($p_{\text{Holm}}=9.4\times 10^{-5}$), turning DAPO into our **#1 3B specialist**: **`40.74%` BIRD-1534 Official Set EX@1** (`+5.54 pp` over 2-ep SFT, $p_{\text{Holm}}=1.5\times 10^{-4}$), **`29.34%` without domain evidence** (`+4.63 pp` over SFT), **`54.45%` Spider-Syn** (beating SFT), and **`66.15%` Spider-Dev** (`148` BIRD tokens, lowest 3B schema hallucination at `24.2%`).
+   - Surpasses untuned **`Vanilla-Llama-3.1-8B-AWQ`** (`36.18%` zero-tax `direct_sql` / `18.64%` `<think>`) and **`Vanilla-Qwen2.5-7B-AWQ`** (`40.09%` `direct_sql` / `39.63%` `<think>`) on Full BIRD-Dev (`1,534`).
+2. **Strict Causal De-Confounding & 3-Seed Stability (`Seeds {42, 101, 202}`):**
+   - Holding $\beta=0.001$ constant in a $2\times 2$ factorial shows advantage normalization (`Dr.GRPO` vs. `GRPO`) is statistically null (`-0.20 pp` BIRD-1534, $p=0.87$), whereas AST-grounded hierarchical reward shaping slashes dead-gradient groups ($\sigma_R=0$) across 3 seeds from **`36.1% ± 2.1%` → `22.8% ± 0.4%`** and shortens OOD traces by 15% (`172` vs. `203` tok).
+   - Across 3 seeds on Full BIRD-1534: **`Dr.GRPO-Shaped` = `39.00% ± 0.41%`** vs. **`Dr.GRPO-Sparse` = `38.53% ± 0.62%`** vs. **`SFT` = `35.20%`** vs. **`Base` = `35.07%`** (every RL seed beats SFT by `+2.6` to `+4.0 pp`).
+3. **SFT Entropy Collapse, Shift-Regime Crossover & `-14.3 pp` OOD `pass@8` Implosion:**
+   - Template SFT leads within Spider-schema lexical shifts (`Spider-DK/Realistic`), then stalls on cross-benchmark enterprise BIRD (`35.20%`) and **collapses token entropy $22\times$ (`0.882 → 0.040`)**, causing a catastrophic **`-14.3 pp` `pass@8` drop below untuned Base** on Full BIRD-500 (`51.5% → 37.2%`), whereas online RL expands the frontier to **`54.5%–54.7%`** (`+17.5 pp` over SFT).
+   - Warm-start controls confirm `SFT(1-ep)→DPO` (`35.59%`) repairs cold DPO's collapse (`30.90%`) yet adds zero OOD gain over 1-ep SFT (`35.66%`), and `SFT(1-ep)→Dr.GRPO` (`36.64%`) still trails zero-SFT RL by `-4.11 pp` ($p_{\text{Holm}}=0.0069$).
+4. **Base-Capability Threshold Across Scales (`1.5B→3B`) & Families (`Llama-3.2-3B`):**
+   - On weaker $\sim 20\%$ BIRD bases (`Qwen2.5-Coder-1.5B` `22.23%`, `Llama-3.2-3B` `19.95%`), online RL still yields significant BIRD-1534 gains (`+3.19 pp`, `+3.59 pp`; $p_{\text{Holm}}\le 0.015$), Shaped beats Sparse on all 3 splits at 1.5B, and RL cuts `Llama-3.2` schema hallucination by `-6.8 pp` vs. SFT (`28.0%` vs. `34.8%`).
+5. **Untrained CoT-Tax Prompt Calibration & Merged-LoRA Deployment:**
+   - Direct-SQL calibration exposes a `-6.85 pp` (3B: `41.92%` vs. `35.07%`) to `-17.54 pp` (`Llama-3.1-8B`: `36.18%` vs. `18.64%`) untrained `<think>` CoT penalty that online RL largely recovers while preserving inspectable reasoning. Merging LoRA (`--merge-lora`) slashes Spider latency by 47% (`445 → 235 ms`, `653.5 tok/s`), and `Q4_K_M` GGUF runs locally in 1.8 GB.
 
 ---
 
-## Training Dynamics, Accuracy–Latency Frontier & Stratified Complexity
+## Main Multi-Benchmark Leaderboard (Unmodified Full Splits)
 
-![Online RL Training Dynamics across Dr.GRPO-Shaped, GRPO-Sparse, and DAPO-HighKL](docs/figures/rl_training_curves.png)
+| Model / Variant | Spider-1034 | Spider-Real | Spider-DK | Spider-Syn | **BIRD-1534 SetEX** | BIRD MultiEX | BIRD NoEvid | T4 Lat (BIRD) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Run5b-DAPO-LowKL-3B` ($\beta=0.001$)** | 66.15% | 61.02% | 55.15% | **54.45%** | **40.74%** | **36.90%** | **29.34%** | 699 ms |
+| `Run3-GRPO-Sparse-3B` ($\beta=0.004$) | 61.99% | 55.12% | 52.70% | 51.26% | 39.83% | 35.79% | 27.97% | 764 ms |
+| `Run3b-GRPO-Shaped-3B` ($\beta=0.001$) | 64.70% | --- | --- | --- | 39.44% | 35.46% | --- | 760 ms |
+| `Run4-DrGRPO-Shaped-3B` (3-seed mean: `39.00±0.41%`) | 63.83% | 57.28% | 53.19% | 52.80% | 39.24% | 35.33% | 26.86% | 808 ms |
+| `Run4b-DrGRPO-Sparse-3B` (3-seed mean: `38.53±0.62%`) | 61.11%* | --- | --- | --- | 38.92% | 34.94% | --- | 784 ms |
+| `Run6b-SFT(1ep)+DrGRPO-3B` | 71.05%* | --- | --- | --- | 36.64% | 33.25% | --- | 547 ms |
+| `Run5-DAPO-HighKL-3B` ($\beta=0.04$) | 55.71% | 50.59% | 46.81% | 44.78% | 35.72% | 31.81% | --- | 1,059 ms |
+| `Run2b-SFT(1ep)+DPO-3B` | 70.27%* | --- | --- | --- | 35.59% | 32.59% | --- | **513 ms** |
+| `Run1-SFT-3B` (2 ep.) | **71.76%** | **64.57%** | **59.07%** | 54.26% | 35.20% | 32.27% | 24.71% | 533 ms |
+| `Base-Qwen2.5-Coder-3B` (`think_xml` / `direct_sql`) | 53.87% / 67.89% | 46.46% | 45.59% | 42.75% | 35.07% / 41.92% | 31.03% | 23.92% | 756 / 242 ms |
+| `Run2-DPO-3B` (Cold, no SFT) | 52.61% | 42.91% | 42.16% | 42.26% | 30.90% | 27.18% | --- | 1,085 ms |
+| *`Vanilla-Llama-3.1-8B-AWQ` (`think` / `direct_sql`)* | *30.08% / 65.47%* | *23.43%* | *22.55%* | *24.27%* | *18.64% / 36.18%* | *17.01%* | *---* | *3,135 / 677 ms* |
+| *`Vanilla-Qwen2.5-7B-AWQ` (`think` / `direct_sql`)* | *63.25% / 66.54%* | *61.22%* | *49.02%* | *52.22%* | *39.63% / 40.09%* | *35.85%* | *---* | *828 / 406 ms* |
+| *`Vanilla-Qwen2.5-Coder-7B-AWQ` (`think` / `direct`)* | *75.15% / 76.40%* | *72.83%* | *65.69%* | *65.76%* | *49.80% / 50.07%* | *44.65%* | *35.07%* | *1,230 / 400 ms* |
+| *`Think2SQL-7B` (In-domain BIRD-Train RL, FP16 TP=2)* | *76.40%* | *---* | *---* | *---* | *54.56%* | *50.72%* | *---* | *691 ms* |
+| *`Arctic-Text2SQL-R1-7B` (OmniSQL-2.5M+BIRD, FP16 TP=2)* | *80.75%* | *---* | *---* | *---* | *58.21%* | *53.39%* | *---* | *1,132 ms* |
+
+*\*Measured on `Spider-1026` subset.*
+
+---
+
+## Publication Figures (PaperBanana / NeurIPS-2025 Styled Vector PDFs)
+
+![In-Domain vs Zero-Shot OOD Crossover](docs/figures/leaderboard_spider_vs_bird.png)
+
+![Test-Time Reasoning Frontier (pass@k) and Shift-Regime Crossover](docs/figures/passk_and_ood_suite.png)
+
+![Causal Factor Isolation and Cross-Family / Cross-Scale Generality](docs/figures/deconfounded_and_crossfamily.png)
+
+![Online RL Training Dynamics](docs/figures/rl_training_curves.png)
 
 ![Accuracy vs Inference Latency Pareto Frontier](docs/figures/pareto_accuracy_vs_latency.png)
 
-![Stratified SQL Complexity & Out-of-Distribution Generalization Matrix](docs/figures/difficulty_breakdown.png)
+![9-Category Error Taxonomy](docs/figures/error_taxonomy.png)
+
+![Stratified SQL Complexity Matrix](docs/figures/difficulty_breakdown.png)
 
 ---
 
-## Real Qualitative Case Studies (Verbatim Eval Outputs)
-
-### Case 1 — Zero-Shot BIRD OOD (`superhero` | Moderate): *"Who is the dumbest superhero?"*
-- **`Run4-DrGRPO-Shaped-3B` (EXACT MATCH ✅):**
-  ```sql
-  SELECT superhero_name FROM superhero
-  WHERE id = (
-    SELECT hero_id FROM hero_attribute
-    WHERE attribute_id = (SELECT id FROM attribute WHERE attribute_name = 'Intelligence')
-    ORDER BY attribute_value ASC LIMIT 1
-  )
-  ```
-- **`Run1-SFT-3B` (SQLITE ERROR ❌):** Overfit to Spider's `INTERSECT` templates and hallucinated `hero_attribute.attribute_name`.
-- **`Vanilla-Llama-3.1-8B` (WRONG ANSWER ❌):** Wrote a verbose CTE and flipped the sort order (`ORDER BY attribute_value DESC LIMIT 1`), returning the *smartest* superhero.
-
-### Case 2 — Zero-Shot BIRD OOD (`toxicology` | Challenging): *"List the elements of all the triple bonds."*
-- **`Run4-DrGRPO-Shaped-3B` (EXACT MATCH ✅):**
-  ```sql
-  SELECT DISTINCT T1.element FROM atom AS T1
-  INNER JOIN connected AS T2 ON T1.atom_id = T2.atom_id
-  WHERE T2.bond_id IN (SELECT bond_id FROM bond WHERE bond_type = '#')
-  ```
-- **`Run1-SFT-3B` & `Vanilla-Llama-3.1-8B` (WRONG ❌):** Both omitted `DISTINCT` on the outer projection, returning duplicated atom rows (`Llama-3.1-8B` also joined an unnecessary `molecule` table).
-
----
-
-## Systems & Verifier Architecture
-- **Deterministic Read-Only SQLite Sandbox (`src/verisql/verifier/sandbox.py`):** Opens immutable read-only SQLite URIs (`mode=ro&immutable=1`) inside a CUDA/vLLM-safe `ThreadPoolExecutor` (avoiding POSIX `fork` deadlocks) with `conn.set_progress_handler()` enforcing a deterministic **2M VM-opcode cap** + wall-clock deadline against runaway Cartesian joins.
-- **Anti-Reward-Hacking Hierarchical Rewards (`src/verisql/verifier/rewards.py`):** Uses `sqlglot` AST inspection (properly handling CTE aliases) to require **schema-grounded table references** before granting execution or result-signature credit — completely blocking degenerate `SELECT 1;` hacks — plus an efficiency bonus gated strictly on `exact_match == True`.
-- **Dual-T4 Packing & 2-Hour HF Hub Checkpoint Sync (`kaggle/launch_dual_t4.sh`, `src/verisql/training/callbacks.py`):** Runs two 4-bit QLoRA + colocated vLLM 3B RL workers concurrently on `cuda:0` and `cuda:1` of a single Kaggle 2×T4 VM with automatic 110-minute HF Hub sync and 11h35m graceful cutoff.
-
----
-
-## Quickstart & Interactive Demos
+## Quickstart, Verification & Reproduction
 
 ```bash
-# 1. Install dev environment & verify unit tests (sandbox, anti-hacking rewards, HF resume)
+# 1. Install dev environment & run unit tests + linter
 uv sync --extra dev
-uv run pytest -v
+uv run ruff check src tests scripts/
+uv run pytest -q
 
-# 2. Tier 3 Zero-Backend Browser Demo (Live SQLite WASM + WebGPU + Ollama)
+# 2. Recompute complete McNemar + Holm-Bonferroni + 3-seed statistics & PaperBanana figures
+PYTHONPATH=scripts uv run --with matplotlib --with numpy python scripts/stats_and_errors.py
+PYTHONPATH=scripts uv run --with matplotlib --with numpy python scripts/generate_charts.py
+
+# 3. Compile camera-ready and double-blind TMLR PDFs (requires tectonic)
+cd paper && tectonic -X compile main.tex && mv main.pdf VeriSQL_3B_Paper.pdf
+tectonic -X compile main_anonymous.tex && mv main_anonymous.pdf VeriSQL_3B_Anonymous.pdf
+
+# 4. Tier 3 Zero-Backend Browser Demo (Live SQLite WASM + WebGPU + Ollama)
 python3 -m http.server 8080 --directory demos/tier3_webgpu_browser
-# Open http://localhost:8080
 
-# 3. Tier 1 Local CLI Arena (VeriSQL-3B GGUF via Ollama vs 8B API)
+# 5. Tier 1 Local CLI Arena (VeriSQL-3B GGUF via Ollama vs 8B API)
 ollama create verisql-3b -f outputs/gguf/Modelfile
 uv run verisql arena --specialist-model verisql-3b --rival-model llama-3.1-8b-instant
-
-# 4. Tier 2 Gradio Side-by-Side Web App (HF Space ready)
-uv run --extra demo python demos/tier2_hf_space/app.py
-
-# 5. Regenerate all 4 portfolio figures from eval JSONs & training logs
-uv run --with matplotlib python3 scripts/generate_charts.py
-```
-
-## Full Reproduction Pipeline
-```bash
-# Build Spider + BIRD Mini-Dev SQLite bundle (167 DBs, 6,975 train, 1,360 held-out eval)
-uv run verisql prep --output-dir data/bundle --include-bird-minidev
-
-# Upload bundle to Kaggle Datasets & run Ablation Waves 1-5
-bash kaggle/upload_bundle.sh data/bundle verisql-sqlite-bundle
-kaggle kernels push -p kaggle/wave1_sft_dpo         # Run 1 (SFT) + Run 2 (DPO)
-kaggle kernels push -p kaggle/wave2_drgrpo_sparse   # Run 4 (Dr.GRPO-Shaped) + Run 3 (GRPO-Sparse)
-kaggle kernels push -p kaggle/wave3_dapo_highkl     # Run 5 (DAPO-HighKL) + Vanilla 7B/8B Evals
-kaggle kernels push -p kaggle/wave4_eval_and_gguf   # Full Baseline Showdown
-kaggle kernels push -p kaggle/wave5_r1_sft_drgrpo   # Run 6 (DeepSeek-R1 Cold-Start SFT -> Dr.GRPO) + Q4_K_M GGUF
 ```

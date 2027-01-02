@@ -46,6 +46,7 @@ LABEL_ALIASES: dict[str, str] = {
     "Run6-R1-SFT-DrGRPO-3B": "Run6-R1-SFT+DrGRPO-3B",
     "Run6-SFT+DrGRPO-3B": "Run6-R1-SFT+DrGRPO-3B",
     "Run6b-SFT1ep-DrGRPO-3B": "Run6b-SFT1ep+DrGRPO-3B",
+    "Run2b-SFT1ep+DPO-3B": "Run2b-SFT1ep-DPO-3B",
 }
 
 
@@ -326,13 +327,13 @@ def compute_multiseed_stats(splits: dict[str, dict[str, dict[str, Any]]]) -> dic
     groups = {
         "DrGRPO-Shaped-3B (3 seeds)": [
             "Run4-DrGRPO-Shaped-3B",
-            "Run4-DrGRPO-Shaped-S101",
-            "Run4-DrGRPO-Shaped-S202",
+            "Run4-DrGRPO-Shaped-3B-s101",
+            "Run4-DrGRPO-Shaped-3B-s202",
         ],
         "DrGRPO-Sparse-3B (3 seeds)": [
             "Run4b-DrGRPO-Sparse-3B",
-            "Run4b-DrGRPO-Sparse-S101",
-            "Run4b-DrGRPO-Sparse-S202",
+            "Run4b-DrGRPO-Sparse-3B-s101",
+            "Run4b-DrGRPO-Sparse-3B-s202",
         ],
     }
     summary: dict[str, Any] = {}
@@ -542,6 +543,13 @@ def main() -> None:
 
     # Comprehensive Paired McNemar Hypothesis Families
     core_pairs = [
+        ("Run5b-DAPO-LowKL-3B", "Base-Qwen2.5-Coder-3B"),
+        ("Run5b-DAPO-LowKL-3B", "Run1-SFT-3B"),
+        ("Run5b-DAPO-LowKL-3B", "Run2b-SFT1ep-DPO-3B"),
+        ("Run5b-DAPO-LowKL-3B", "Run6b-SFT1ep+DrGRPO-3B"),
+        ("Run5b-DAPO-LowKL-3B", "Vanilla-Llama-3.1-8B"),
+        ("Run5b-DAPO-LowKL-3B", "Vanilla-Qwen2.5-7B"),
+        ("Run5b-DAPO-LowKL-3B", "Vanilla-Qwen2.5-Coder-7B"),
         ("Run4-DrGRPO-Shaped-3B", "Base-Qwen2.5-Coder-3B"),
         ("Run4-DrGRPO-Shaped-3B", "Run1-SFT-3B"),
         ("Run3-GRPO-Sparse-3B", "Run1-SFT-3B"),

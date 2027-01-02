@@ -237,7 +237,8 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
         ("Base-Qwen2.5-Coder-3B", "Base 3B (Untuned)", PALETTE["base"], "o", "--"),
         ("Run1-SFT-3B", "SFT 3B (2-ep) — OOD Collapse!", PALETTE["sft"], "s", "-."),
         ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", PALETTE["sparse"], "^", "-"),
-        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B (Ours)", PALETTE["shaped"], "D", "-"),
+        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", PALETTE["shaped"], "D", "-"),
+        ("Run5b-DAPO-LowKL-3B", "DAPO Low-KL 3B (Ours)", PALETTE["dapo_lo"], "P", "-"),
     ]
     for key, lbl, col, mk, ls in pk_series:
         if key not in pk_bird:
@@ -249,10 +250,12 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
             linewidth=2.3, linestyle=ls, markeredgecolor="#0f172a", markeredgewidth=0.7, zorder=4,
         )
         # Direct end-label at k=8 (collision-free spacing)
-        if key == "Run3-GRPO-Sparse-3B":
-            y_off = 1.6
+        if key == "Run5b-DAPO-LowKL-3B":
+            y_off = 2.6
+        elif key == "Run3-GRPO-Sparse-3B":
+            y_off = 0.8
         elif key == "Run4-DrGRPO-Shaped-3B":
-            y_off = -0.7
+            y_off = -1.0
         elif key == "Base-Qwen2.5-Coder-3B":
             y_off = -1.6
         else:
@@ -310,8 +313,8 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
         ("Base-Qwen2.5-Coder-3B", "Base 3B", PALETTE["base"], "o", "--"),
         ("Run1-SFT-3B", "SFT 3B (2-ep)", PALETTE["sft"], "s", "-."),
         ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", PALETTE["sparse"], "^", "-"),
-        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B (Ours)", PALETTE["shaped"], "D", "-"),
-        ("Run6-R1-SFT+DrGRPO-3B", "SFT(2ep)+Dr.GRPO 3B", PALETTE["sft_rl"], "v", ":"),
+        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", PALETTE["shaped"], "D", "-"),
+        ("Run5b-DAPO-LowKL-3B", "DAPO Low-KL 3B (Ours)", PALETTE["dapo_lo"], "v", "-"),
         ("Vanilla-Qwen2.5-Coder-7B", "Qwen2.5-Coder-7B (AWQ)", "#5e4391", "P", "--"),
     ]
     for key, lbl, col, mk, ls in prof_series:
@@ -333,17 +336,17 @@ def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
         ax2.axvline(3.5, color="#dc2626", linestyle="--", linewidth=1.2, alpha=0.75, zorder=2)
         ax2.axvspan(3.5, len(avail_shifts) - 0.4, color="#fef2f2", alpha=0.45, zorder=0)
         ax2.text(
-            1.5, 76.5, "Within-Family Lexical Shift\n(Spider Schemas — SFT Leads)",
+            1.5, 84.8, "Within-Family Lexical Shift\n(Spider Schemas — SFT Leads)",
             ha="center", va="top", fontsize=8.4, fontweight="bold", color="#3730a3",
         )
         ax2.text(
-            4.5, 76.5, "Cross-Benchmark\nEnterprise Shift\n(RL Leads!)",
+            4.5, 84.8, "Cross-Benchmark\nEnterprise Shift\n(RL Leads!)",
             ha="center", va="top", fontsize=8.4, fontweight="bold", color="#991b1b",
         )
 
     ax2.set_xticks(xs)
     ax2.set_xticklabels([lbl for _, lbl, _ in avail_shifts], fontsize=8.6, fontweight="bold")
-    ax2.set_ylim(18, 80)
+    ax2.set_ylim(18, 88)
     ax2.yaxis.set_major_locator(MultipleLocator(10))
     ax2.set_ylabel("Execution Accuracy EX@1 / BIRD Set EX@1 (%)")
     ax2.set_title("Domain Shift Regime Crossover: Lexical Paraphrase vs. Enterprise Schemas", pad=10)
@@ -480,9 +483,15 @@ def plot_pareto_latency(splits: dict[str, dict[str, Any]]) -> None:
         (ax2, bird, True, f"Zero-Shot BIRD-Dev (n={bird_n:,}): Accuracy vs. Median Latency"),
     ]:
         lats, exs = [], []
-        for idx, (k, lbl, col, _) in enumerate(present):
+        for _idx, (k, lbl, col, _) in enumerate(present):
             m = dataset[k]["metrics"]
-            lat = max(float(m.get("median_latency_ms") or 1.0), 1.0)
+            # Guarantee strictly Tesla-T4 latency apples-to-apples (never mix Modal L40S latency onto T4 Pareto!)
+            t4_rep = dataset[k]
+            if t4_rep.get("hardware") == "Modal L40S":
+                fallback_ds = splits["bird"] if is_bird else splits["spider"]
+                if k in fallback_ds and fallback_ds[k].get("hardware") != "Modal L40S":
+                    t4_rep = fallback_ds[k]
+            lat = max(float(t4_rep["metrics"].get("median_latency_ms") or 1.0), 1.0)
             ex = _bird_ex(dataset[k]) if is_bird else float(m["ex_at_1"]) * 100.0
             lats.append(lat)
             exs.append(ex)
@@ -491,15 +500,14 @@ def plot_pareto_latency(splits: dict[str, dict[str, Any]]) -> None:
             sz = 125 if ("DrGRPO-Shaped" in k or k == "Run1-SFT-3B" or is_rival) else 85
             ax.scatter(lat, ex, s=sz, color=col, marker=mk, edgecolors="#0f172a", linewidths=0.85, zorder=4)
 
-            # Show direct labels for key anchor points to avoid clutter when 15+ models are plotted
+            # Show direct labels for key anchor points with explicit collision-free coordinates
             key_annotate = {
                 "Base-Qwen2.5-Coder-3B",
                 "Run1-SFT-3B",
                 "Run2-DPO-3B",
-                "Run3-GRPO-Sparse-3B",
                 "Run4-DrGRPO-Shaped-3B",
                 "Run5-DAPO-HighKL-3B",
-                "Run6-R1-SFT+DrGRPO-3B",
+                "Run5b-DAPO-LowKL-3B",
                 "Vanilla-Llama-3.1-8B",
                 "Vanilla-Qwen2.5-7B",
                 "Vanilla-Qwen2.5-Coder-7B",
@@ -508,29 +516,33 @@ def plot_pareto_latency(splits: dict[str, dict[str, Any]]) -> None:
             }
             if k in key_annotate:
                 sp_map = {
-                    "Run1-SFT-3B": (10, 6, "left"),
-                    "Run6-R1-SFT+DrGRPO-3B": (10, -14, "left"),
-                    "Run4-DrGRPO-Shaped-3B": (12, 10, "left"),
-                    "Run3-GRPO-Sparse-3B": (12, -13, "left"),
-                    "Run5-DAPO-HighKL-3B": (12, 8, "left"),
-                    "Base-Qwen2.5-Coder-3B": (12, -12, "left"),
-                    "Run2-DPO-3B": (12, -12, "left"),
+                    "Run1-SFT-3B": (-10, 14, "right"),
+                    "Run5b-DAPO-LowKL-3B": (14, 10, "left"),
+                    "Run4-DrGRPO-Shaped-3B": (14, -4, "left"),
+                    "Run5-DAPO-HighKL-3B": (12, 4, "left"),
+                    "Base-Qwen2.5-Coder-3B": (10, -14, "left"),
+                    "Run2-DPO-3B": (12, -14, "left"),
+                    "Vanilla-Qwen2.5-7B": (-10, 14, "right"),
+                    "Vanilla-Qwen2.5-Coder-7B": (12, 4, "left"),
+                    "Think2SQL-7B": (12, 10, "left"),
+                    "Arctic-Text2SQL-R1-7B": (10, 8, "left"),
+                    "Vanilla-Llama-3.1-8B": (-10, 12, "right"),
                 }
                 bd_map = {
-                    "Run3-GRPO-Sparse-3B": (-10, 14, "right"),
-                    "Run4-DrGRPO-Shaped-3B": (14, 4, "left"),
-                    "Run5-DAPO-HighKL-3B": (12, 10, "left"),
-                    "Base-Qwen2.5-Coder-3B": (12, -14, "left"),
-                    "Run1-SFT-3B": (-10, -16, "right"),
-                    "Run2-DPO-3B": (12, -10, "left"),
+                    "Run5b-DAPO-LowKL-3B": (-12, 16, "right"),
+                    "Run4-DrGRPO-Shaped-3B": (14, 10, "left"),
+                    "Run5-DAPO-HighKL-3B": (14, 4, "left"),
+                    "Base-Qwen2.5-Coder-3B": (12, -15, "left"),
+                    "Run1-SFT-3B": (-12, -12, "right"),
+                    "Run2-DPO-3B": (12, -12, "left"),
+                    "Vanilla-Qwen2.5-7B": (14, -8, "left"),
+                    "Vanilla-Qwen2.5-Coder-7B": (12, 6, "left"),
+                    "Think2SQL-7B": (-10, 10, "right"),
+                    "Arctic-Text2SQL-R1-7B": (12, 8, "left"),
+                    "Vanilla-Llama-3.1-8B": (-10, 12, "right"),
                 }
                 omap = bd_map if is_bird else sp_map
-                if k in omap:
-                    dx, dy, ha = omap[k]
-                else:
-                    dy = 11 if (idx % 2 == 0) else -14
-                    dx = -10 if lat > 1500 else 9
-                    ha = "right" if lat > 1500 else "left"
+                dx, dy, ha = omap.get(k, (10, 10, "left"))
                 short = lbl.replace(" (Ours)", "").replace(" (AWQ/4b)", "").replace(" (AWQ)", "").replace(" (FP16)", "")
                 ax.annotate(
                     f"{short} ({ex:.1f}%)",
@@ -538,7 +550,7 @@ def plot_pareto_latency(splits: dict[str, dict[str, Any]]) -> None:
                     xytext=(dx, dy),
                     textcoords="offset points",
                     fontsize=7.9,
-                    fontweight="bold" if ("DrGRPO-Shaped" in k or k == "Run1-SFT-3B") else "normal",
+                    fontweight="bold" if (k in ("Run5b-DAPO-LowKL-3B", "Run4-DrGRPO-Shaped-3B", "Run1-SFT-3B")) else "normal",
                     color="#0f172a",
                     ha=ha,
                     arrowprops={"arrowstyle": "-", "color": "#94a3b8", "lw": 0.65, "shrinkA": 0, "shrinkB": 4},
@@ -589,11 +601,11 @@ def plot_rl_training_curves() -> None:
         ("Run4b: Dr.GRPO-Sparse (β=0.001)", REPO_ROOT / "outputs/wave9_results/outputs/logs/run_4b_drgrpo_sparse.log", None, "#569fd3", "s", "--"),
         (
             "Run5b: DAPO-LowKL (β=0.001)",
+            REPO_ROOT / "outputs/wave10_results/outputs/run_5b_dapo_lowkl.log",
             REPO_ROOT / "outputs/wave10_results/outputs/logs/run_5b_dapo_lowkl.log",
-            None,
             PALETTE["dapo_lo"],
             "P",
-            "-.",
+            "-",
         ),
         (
             "Run5: DAPO-HighKL (β=0.04)",
@@ -643,7 +655,7 @@ def plot_rl_training_curves() -> None:
     axes[1].set_title("Reasoning Trace Length (Tokens)", pad=8)
     axes[1].set_xlabel("RL Optimization Step")
     axes[1].set_ylabel("Mean Completion Tokens")
-    axes[1].set_ylim(130, 325)
+    axes[1].set_ylim(115, 325)
     axes[1].yaxis.set_major_locator(MultipleLocator(25))
     axes[1].grid(True, alpha=0.55)
 

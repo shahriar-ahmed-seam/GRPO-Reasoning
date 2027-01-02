@@ -47,6 +47,7 @@ LABEL_ALIASES: dict[str, str] = {
     "Run6-SFT+DrGRPO-3B": "Run6-R1-SFT+DrGRPO-3B",
     "Run6b-SFT1ep-DrGRPO-3B": "Run6b-SFT1ep+DrGRPO-3B",
     "Run2b-SFT1ep+DPO-3B": "Run2b-SFT1ep-DPO-3B",
+    "Run8b-Llama32-DrGRPO-Sparse-3B": "Run8b-Llama3.2-DrGRPO-Sparse-3B",
 }
 
 
@@ -120,11 +121,11 @@ def load_all_splits() -> dict[str, dict[str, dict[str, Any]]]:
             elif name.startswith("mergedlora_"):
                 splits["mergedlora"][jf.stem] = rep
             elif "pass8" in name or "maj8" in name:
-                if name.startswith("bird1534_"):
+                if "bird1534" in name:
                     splits["bird1534_pass8"][lbl] = rep
-                elif name.startswith("bird500_"):
+                elif "bird500" in name:
                     splits["bird500_pass8"][lbl] = rep
-                elif name.startswith("spider_"):
+                elif "spider" in name:
                     splits["spider_pass8"][lbl] = rep
             elif name.startswith("noevid_bird1534_"):
                 clean_lbl = lbl.removesuffix("-NoEvidence")
@@ -585,6 +586,7 @@ def main() -> None:
     ]
     cross_family_pairs = [
         ("Run8-Llama3.2-DrGRPO-3B", "Base-Llama-3.2-3B"),
+        ("Run8b-Llama3.2-DrGRPO-Sparse-3B", "Base-Llama-3.2-3B"),
         ("Run8-Llama3.2-DrGRPO-3B", "Run7-Llama3.2-SFT-3B"),
         ("Run8b-Llama3.2-DrGRPO-Sparse-3B", "Run7-Llama3.2-SFT-3B"),
         ("Run8b-Llama3.2-DrGRPO-Sparse-3B", "Run8-Llama3.2-DrGRPO-3B"),
@@ -592,6 +594,11 @@ def main() -> None:
         ("Run10-DrGRPO-Shaped-1.5B", "Run10b-SFT-1.5B"),
         ("Run10c-DrGRPO-Sparse-1.5B", "Run10b-SFT-1.5B"),
         ("Run10-DrGRPO-Shaped-1.5B", "Run10c-DrGRPO-Sparse-1.5B"),
+    ]
+    maj8_pairs = [
+        ("Run4-DrGRPO-Shaped-3B", "Base-Qwen2.5-Coder-3B"),
+        ("Run4-DrGRPO-Shaped-3B", "Run1-SFT-3B"),
+        ("Run1-SFT-3B", "Base-Qwen2.5-Coder-3B"),
     ]
 
     mcnemar_families: dict[str, list[dict[str, Any]]] = {}
@@ -606,6 +613,8 @@ def main() -> None:
         ("cross_family_spider1026", splits["spider"], "ex1", cross_family_pairs),
         ("cross_family_bird1534_set", splits["bird1534"], "bird_set_ex1", cross_family_pairs),
         ("cross_family_bird334_set", splits["bird"], "bird_set_ex1", cross_family_pairs),
+        ("bird1534_maj8_set", splits["bird1534_pass8"], "bird_set_maj_ok", maj8_pairs),
+        ("bird1534_pass8_set", splits["bird1534_pass8"], "bird_set_exk", maj8_pairs),
     ]:
         rows: list[dict[str, Any]] = []
         for a, b in pairs:
@@ -647,6 +656,9 @@ def main() -> None:
             passk_summary[pk_split][lbl] = {
                 "n": rep.get("num_examples"),
                 "pass_at_k": {k: round(v * 100, 2) for k, v in m.get("pass_at_k", {}).items()},
+                "bird_set_pass_at_k": {k: round(v * 100, 2) for k, v in m.get("bird_set_pass_at_k", {}).items()}
+                if m.get("bird_set_pass_at_k")
+                else None,
                 "maj_at_8": round(m["maj_at_8"] * 100, 2) if m.get("maj_at_8") is not None else None,
                 "bird_set_maj_at_8": round(m["bird_set_maj_at_8"] * 100, 2)
                 if m.get("bird_set_maj_at_8") is not None

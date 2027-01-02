@@ -224,78 +224,116 @@ def plot_leaderboard_comparison(splits: dict[str, dict[str, Any]]) -> None:
 
 
 def plot_passk_and_ood_suite(splits: dict[str, dict[str, Any]]) -> None:
-    """Fig 4: Left = pass@k (k=1..8) OOD Frontier Collapse vs Expansion; Right = Lexical vs Schema Shift Profile."""
-    pk_bird = splits["bird500_pass8"]
+    """Fig 4: Left = Full BIRD-1534 pass@k & Maj@8 Frontier Collapse vs Expansion; Right = Shift-Regime Crossover."""
+    pk_bird = splits["bird1534_pass8"] if len(splits.get("bird1534_pass8", {})) >= 3 else splits["bird500_pass8"]
+    is_1534 = pk_bird is splits.get("bird1534_pass8")
     if not pk_bird:
         return
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.4))
 
-    # --- Left Panel: pass@k scaling on Full BIRD-500 (n=497) ---
+    # --- Left Panel: Official BIRD Set pass@k (k=1..8) + Dedicated Exec-Vote Maj@8 Column ---
     ks = [1, 2, 4, 8]
+    maj_x = 9.75
     pk_series = [
         ("Base-Qwen2.5-Coder-3B", "Base 3B (Untuned)", PALETTE["base"], "o", "--"),
         ("Run1-SFT-3B", "SFT 3B (2-ep) — OOD Collapse!", PALETTE["sft"], "s", "-."),
         ("Run3-GRPO-Sparse-3B", "GRPO-Sparse 3B", PALETTE["sparse"], "^", "-"),
-        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B", PALETTE["shaped"], "D", "-"),
-        ("Run5b-DAPO-LowKL-3B", "DAPO Low-KL 3B (Ours)", PALETTE["dapo_lo"], "P", "-"),
+        ("Run4-DrGRPO-Shaped-3B", "Dr.GRPO-Shaped 3B (Ours)", PALETTE["shaped"], "D", "-"),
     ]
+    has_maj8 = is_1534 and any(
+        pk_bird[k]["metrics"].get("bird_set_maj_at_8") is not None for k, _, _, _, _ in pk_series if k in pk_bird
+    )
+    if has_maj8:
+        ax1.axvline(8.95, color="#94a3b8", linestyle=":", linewidth=1.15, zorder=2)
+        ax1.axvspan(8.95, 11.25, color="#f0fdf4", alpha=0.55, zorder=0)
+        ax1.text(
+            10.1, 65.8, "Exec Vote\n(no oracle)",
+            ha="center", va="top", fontsize=7.9, fontweight="bold", color="#115e59",
+        )
+        # Subtle reference line for untuned Qwen2.5-Coder-7B (greedy: 49.8%)
+        if "Vanilla-Qwen2.5-Coder-7B" in splits.get("bird1534", {}):
+            c7b = _bird_ex(splits["bird1534"]["Vanilla-Qwen2.5-Coder-7B"])
+            ax1.axhline(c7b, color="#5e4391", linestyle=":", linewidth=1.1, alpha=0.75, zorder=1)
+            ax1.text(
+                0.85, c7b + 0.55, f"Coder-7B\ngreedy ({c7b:.1f}%)",
+                ha="left", va="bottom", fontsize=7.4, style="italic", fontweight="bold", color="#5e4391",
+                linespacing=1.1,
+            )
+
     for key, lbl, col, mk, ls in pk_series:
         if key not in pk_bird:
             continue
-        pdict = pk_bird[key]["metrics"].get("pass_at_k", {})
+        m = pk_bird[key]["metrics"]
+        pdict = m.get("bird_set_pass_at_k") or m.get("pass_at_k", {})
         ys = [float(pdict.get(f"pass@{k}", 0.0)) * 100.0 for k in ks]
+        maj8 = m.get("bird_set_maj_at_8")
+        full_lbl = f"{lbl} [Maj@8: {maj8*100:.1f}%]" if maj8 is not None else lbl
         ax1.plot(
-            ks, ys, label=lbl, color=col, marker=mk, markersize=7.5,
+            ks, ys, label=full_lbl, color=col, marker=mk, markersize=7.4,
             linewidth=2.3, linestyle=ls, markeredgecolor="#0f172a", markeredgewidth=0.7, zorder=4,
         )
-        # Direct end-label at k=8 (collision-free spacing)
-        if key == "Run5b-DAPO-LowKL-3B":
-            y_off = 2.6
-        elif key == "Run3-GRPO-Sparse-3B":
-            y_off = 0.8
-        elif key == "Run4-DrGRPO-Shaped-3B":
-            y_off = -1.0
-        elif key == "Base-Qwen2.5-Coder-3B":
-            y_off = -1.6
-        else:
-            y_off = 0.0
+        # Clean direct end-label at k=8 (fits strictly left of x=8.95 divider)
+        y_off = 0.6 if key == "Run4-DrGRPO-Shaped-3B" else (-0.6 if key == "Base-Qwen2.5-Coder-3B" else 0.0)
         ax1.annotate(
             f"{ys[-1]:.1f}%",
             xy=(8, ys[-1]),
-            xytext=(8.22, ys[-1] + y_off),
-            fontsize=8.8,
+            xytext=(8.15, ys[-1] + y_off),
+            fontsize=8.4,
             fontweight="bold",
             color=col,
             va="center",
         )
+        # Plot Maj@8 star in dedicated Exec Vote column (zero overlap!)
+        if maj8 is not None:
+            m_pct = float(maj8) * 100.0
+            ax1.scatter(maj_x, m_pct, s=145, color=col, marker="*", edgecolors="#0f172a", linewidths=0.75, zorder=5)
+            m_off = 0.6 if key == "Run4-DrGRPO-Shaped-3B" else (-0.4 if key == "Base-Qwen2.5-Coder-3B" else 0.0)
+            ax1.annotate(
+                f"{m_pct:.1f}%",
+                xy=(maj_x, m_pct),
+                xytext=(maj_x + 0.24, m_pct + m_off),
+                fontsize=8.5,
+                fontweight="bold",
+                color=col,
+                va="center",
+            )
 
-    # Annotate the -14.3 pp SFT collapse gap at k=8
+    # Annotate the SFT collapse gap at k=8
     if "Base-Qwen2.5-Coder-3B" in pk_bird and "Run1-SFT-3B" in pk_bird:
-        y_base = float(pk_bird["Base-Qwen2.5-Coder-3B"]["metrics"]["pass_at_k"]["pass@8"]) * 100.0
-        y_sft = float(pk_bird["Run1-SFT-3B"]["metrics"]["pass_at_k"]["pass@8"]) * 100.0
+        p_base = pk_bird["Base-Qwen2.5-Coder-3B"]["metrics"].get("bird_set_pass_at_k") or pk_bird["Base-Qwen2.5-Coder-3B"]["metrics"]["pass_at_k"]
+        p_sft = pk_bird["Run1-SFT-3B"]["metrics"].get("bird_set_pass_at_k") or pk_bird["Run1-SFT-3B"]["metrics"]["pass_at_k"]
+        y_base = float(p_base["pass@8"]) * 100.0
+        y_sft = float(p_sft["pass@8"]) * 100.0
         ax1.annotate(
             "",
-            xy=(7.7, y_sft + 0.5),
-            xytext=(7.7, y_base - 0.5),
+            xy=(7.68, y_sft + 0.5),
+            xytext=(7.68, y_base - 0.5),
             arrowprops={"arrowstyle": "<->", "color": "#dc2626", "lw": 1.6},
         )
         ax1.text(
-            7.48, (y_base + y_sft) / 2.0, f"−{y_base - y_sft:.1f} pp\nSFT collapse",
-            ha="right", va="center", fontsize=8.5, fontweight="bold", color="#b91c1c",
+            7.45, (y_base + y_sft) / 2.0, f"−{y_base - y_sft:.1f} pp\nSFT collapse",
+            ha="right", va="center", fontsize=8.3, fontweight="bold", color="#b91c1c",
             bbox={"boxstyle": "round,pad=0.25", "facecolor": "#fef2f2", "edgecolor": "#fca5a5", "lw": 0.8},
         )
 
-    ax1.set_xticks(ks)
-    ax1.set_xticklabels([f"pass@{k}" for k in ks], fontweight="bold")
-    ax1.set_xlim(0.7, 9.25)
-    ax1.set_ylim(18, 60)
+    if has_maj8:
+        ax1.set_xticks([*ks, maj_x])
+        ax1.set_xticklabels([*(f"pass@{k}" for k in ks), "Maj@8\n(★)"], fontweight="bold")
+        ax1.set_xlim(0.7, 11.15)
+        ax1.set_ylim(28, 67)
+    else:
+        ax1.set_xticks(ks)
+        ax1.set_xticklabels([f"pass@{k}" for k in ks], fontweight="bold")
+        ax1.set_xlim(0.7, 9.25)
+        ax1.set_ylim(18, 60)
     ax1.yaxis.set_major_locator(MultipleLocator(5))
-    ax1.set_ylabel("Unbiased Execution pass@k (%)")
+    ax1.set_ylabel("Official BIRD Set pass@k & Maj@8 (★) (%)")
     ax1.set_xlabel("Test-Time Sampling Budget k (T = 0.6)")
-    ax1.set_title("Zero-Shot OOD BIRD-500 (n = 497): Reasoning Frontier vs. SFT Collapse", pad=10)
+    title_n = "BIRD-Dev (n = 1,534)" if is_1534 else "BIRD-500 (n = 497)"
+    ax1.set_title(f"Zero-Shot OOD {title_n}: pass@k & Maj@8 (★) Frontier", pad=10)
     ax1.grid(True, alpha=0.6, zorder=0)
-    ax1.legend(loc="upper left", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=8.5)
+    ax1.legend(loc="upper left", frameon=True, facecolor="#f8fafc", edgecolor="#cbd5e1", fontsize=7.8)
 
     # --- Right Panel: Within-Family Lexical Shift vs. Cross-Benchmark Schema Shift ---
     shift_splits = [
@@ -409,11 +447,11 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
     # --- Right Panel: Cross-Scale (1.5B, 3B) & Cross-Family (Llama-3.2-3B) Replication ---
     families = [
         ("Qwen2.5-Coder\n1.5B", "Base-Qwen2.5-Coder-1.5B", "Run10b-SFT-1.5B", "Run10c-DrGRPO-Sparse-1.5B", "Run10-DrGRPO-Shaped-1.5B"),
-        ("Qwen2.5-Coder\n3B", "Base-Qwen2.5-Coder-3B", "Run1-SFT-3B", "Run3-GRPO-Sparse-3B", "Run4-DrGRPO-Shaped-3B"),
+        ("Qwen2.5-Coder\n3B", "Base-Qwen2.5-Coder-3B", "Run1-SFT-3B", "Run4b-DrGRPO-Sparse-3B", "Run4-DrGRPO-Shaped-3B"),
         ("Llama-3.2\n3B", "Base-Llama-3.2-3B", "Run7-Llama3.2-SFT-3B", "Run8b-Llama3.2-DrGRPO-Sparse-3B", "Run8-Llama3.2-DrGRPO-3B"),
     ]
     x = np.arange(len(families))
-    w = 0.19
+    w = 0.195
     series_meta = [
         (1, "Base", PALETTE["base"], ""),
         (2, "SFT", PALETTE["sft"], ".."),
@@ -433,7 +471,7 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
             bars = ax2.bar(
                 x[valid_mask] + offs,
                 np.array(vals)[valid_mask],
-                width=w * 0.92,
+                width=w * 0.90,
                 color=col,
                 edgecolor="#0f172a",
                 linewidth=0.7,
@@ -443,8 +481,8 @@ def plot_deconfounded_and_ablations(splits: dict[str, dict[str, Any]]) -> None:
             )
             for b, v in zip(bars, np.array(vals)[valid_mask], strict=True):
                 ax2.text(
-                    b.get_x() + b.get_width() / 2, v + 0.7, f"{v:.1f}%",
-                    ha="center", va="bottom", fontsize=7.9, fontweight="bold",
+                    b.get_x() + b.get_width() / 2, v + 0.65, f"{v:.1f}%",
+                    ha="center", va="bottom", fontsize=7.3, fontweight="bold",
                 )
 
     ax2.set_xticks(x)

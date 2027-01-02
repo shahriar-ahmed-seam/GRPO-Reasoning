@@ -29,6 +29,7 @@
 | `Run6b-SFT1ep+DrGRPO-3B` | 1534 | **36.64%** [34.2, 39.0] | 68.9% | 99.7% | 547.3 | 96.0 |
 | `Run7-Llama3.2-SFT-3B` | 1534 | **23.34%** [21.2, 25.4] | 58.7% | 99.9% | 875.2 | 94.8 |
 | `Run8-Llama3.2-DrGRPO-3B` | 1534 | **23.53%** [21.4, 25.7] | 64.0% | 99.5% | 1174.3 | 129.7 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | 1534 | **24.25%** [22.2, 26.4] | 63.8% | 99.3% | 1137.6 | 131.6 |
 | `Run9-DrGRPO-NoGate-3B` | 1534 | **38.72%** [36.3, 41.2] | 70.6% | 99.8% | 726.5 | 165.0 |
 | `Run9b-DrGRPO-NoSig-3B` | 1534 | **38.01%** [35.6, 40.5] | 69.3% | 99.5% | 716.6 | 171.7 |
 | `Run9c-DrGRPO-NoEff-3B` | 1534 | **38.33%** [36.0, 40.7] | 69.8% | 99.8% | 742.4 | 173.2 |
@@ -102,6 +103,7 @@
 | `Run6b-SFT1ep+DrGRPO-3B` | 1026 | **71.05%** [68.3, 73.8] | 91.6% | 100.0% | 277.0 | 73.6 |
 | `Run7-Llama3.2-SFT-3B` | 1026 | **68.23%** [65.4, 71.0] | 91.2% | 100.0% | 383.4 | None |
 | `Run8-Llama3.2-DrGRPO-3B` | 1026 | **48.73%** [45.7, 51.8] | 87.1% | 99.9% | 560.6 | None |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | 1026 | **45.71%** [42.7, 48.7] | 85.1% | 99.8% | 592.0 | 116.5 |
 | `Run9-DrGRPO-NoGate-3B` | 1026 | **61.11%** [58.1, 64.1] | 86.9% | 99.9% | 405.3 | 137.9 |
 | `Run9b-DrGRPO-NoSig-3B` | 1026 | **59.06%** [56.0, 62.0] | 85.7% | 100.0% | 404.8 | 142.4 |
 | `Run9c-DrGRPO-NoEff-3B` | 1026 | **58.87%** [55.9, 61.8] | 85.8% | 100.0% | 420.2 | 144.3 |
@@ -293,29 +295,52 @@
 ### cross_family_spider1026
 | Model A | Model B | n | Δ (pp) | Wins A:B | Raw p | Holm p | BH-FDR p |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `Run8-Llama3.2-DrGRPO-3B` | `Base-Llama-3.2-3B` | 1026 | +12.67 | 194:64 | 2.157e-16 | 1.036e-15 | 4.315e-16 |
-| `Run8-Llama3.2-DrGRPO-3B` | `Run7-Llama3.2-SFT-3B` | 1026 | -19.49 | 83:283 | 1.161e-26 | 6.966e-26 | 6.966e-26 |
-| `Run10-DrGRPO-Shaped-1.5B` | `Base-Qwen2.5-Coder-1.5B` | 1026 | +10.53 | 191:83 | 5.789e-11 | 1.158e-10 | 6.947e-11 |
-| `Run10-DrGRPO-Shaped-1.5B` | `Run10b-SFT-1.5B` | 1026 | -12.38 | 101:228 | 2e-12 | 5.999e-12 | 2.999e-12 |
-| `Run10c-DrGRPO-Sparse-1.5B` | `Run10b-SFT-1.5B` | 1026 | -14.62 | 95:245 | 2.073e-16 | 1.036e-15 | 4.315e-16 |
+| `Run8-Llama3.2-DrGRPO-3B` | `Base-Llama-3.2-3B` | 1026 | +12.67 | 194:64 | 2.157e-16 | 1.451e-15 | 4.854e-16 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Base-Llama-3.2-3B` | 1026 | +9.65 | 167:68 | 8.616e-11 | 2.585e-10 | 1.108e-10 |
+| `Run8-Llama3.2-DrGRPO-3B` | `Run7-Llama3.2-SFT-3B` | 1026 | -19.49 | 83:283 | 1.161e-26 | 9.288e-26 | 5.225e-26 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Run7-Llama3.2-SFT-3B` | 1026 | -22.51 | 71:302 | 4.996e-35 | 4.497e-34 | 4.497e-34 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Run8-Llama3.2-DrGRPO-3B` | 1026 | -3.02 | 71:102 | 0.02228 | 0.04456 | 0.02507 |
+| `Run10-DrGRPO-Shaped-1.5B` | `Base-Qwen2.5-Coder-1.5B` | 1026 | +10.53 | 191:83 | 5.789e-11 | 2.316e-10 | 8.684e-11 |
+| `Run10-DrGRPO-Shaped-1.5B` | `Run10b-SFT-1.5B` | 1026 | -12.38 | 101:228 | 2e-12 | 9.998e-12 | 3.599e-12 |
+| `Run10c-DrGRPO-Sparse-1.5B` | `Run10b-SFT-1.5B` | 1026 | -14.62 | 95:245 | 2.073e-16 | 1.451e-15 | 4.854e-16 |
 | `Run10-DrGRPO-Shaped-1.5B` | `Run10c-DrGRPO-Sparse-1.5B` | 1026 | +2.24 | 106:83 | 0.1093 | 0.1093 | 0.1093 |
 
 ### cross_family_bird1534_set
 | Model A | Model B | n | Δ (pp) | Wins A:B | Raw p | Holm p | BH-FDR p |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `Run8-Llama3.2-DrGRPO-3B` | `Base-Llama-3.2-3B` | 1534 | +3.59 | 128:73 | 0.0001277 | 0.0007665 | 0.0007665 |
-| `Run8-Llama3.2-DrGRPO-3B` | `Run7-Llama3.2-SFT-3B` | 1534 | +0.20 | 175:172 | 0.9145 | 0.9145 | 0.9145 |
-| `Run10-DrGRPO-Shaped-1.5B` | `Base-Qwen2.5-Coder-1.5B` | 1534 | +3.19 | 156:107 | 0.003006 | 0.01503 | 0.009017 |
-| `Run10-DrGRPO-Shaped-1.5B` | `Run10b-SFT-1.5B` | 1534 | -1.04 | 159:175 | 0.4118 | 0.8236 | 0.4942 |
-| `Run10c-DrGRPO-Sparse-1.5B` | `Run10b-SFT-1.5B` | 1534 | -2.22 | 153:187 | 0.07335 | 0.2934 | 0.1467 |
-| `Run10-DrGRPO-Shaped-1.5B` | `Run10c-DrGRPO-Sparse-1.5B` | 1534 | +1.17 | 117:99 | 0.2473 | 0.742 | 0.371 |
+| `Run8-Llama3.2-DrGRPO-3B` | `Base-Llama-3.2-3B` | 1534 | +3.59 | 128:73 | 0.0001277 | 0.001022 | 0.0005748 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Base-Llama-3.2-3B` | 1534 | +4.30 | 142:76 | 9.236e-06 | 8.312e-05 | 8.312e-05 |
+| `Run8-Llama3.2-DrGRPO-3B` | `Run7-Llama3.2-SFT-3B` | 1534 | +0.20 | 175:172 | 0.9145 | 1 | 0.9145 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Run7-Llama3.2-SFT-3B` | 1534 | +0.91 | 176:162 | 0.4796 | 1 | 0.5395 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Run8-Llama3.2-DrGRPO-3B` | 1534 | +0.72 | 73:62 | 0.3895 | 1 | 0.5295 |
+| `Run10-DrGRPO-Shaped-1.5B` | `Base-Qwen2.5-Coder-1.5B` | 1534 | +3.19 | 156:107 | 0.003006 | 0.02104 | 0.009017 |
+| `Run10-DrGRPO-Shaped-1.5B` | `Run10b-SFT-1.5B` | 1534 | -1.04 | 159:175 | 0.4118 | 1 | 0.5295 |
+| `Run10c-DrGRPO-Sparse-1.5B` | `Run10b-SFT-1.5B` | 1534 | -2.22 | 153:187 | 0.07335 | 0.4401 | 0.165 |
+| `Run10-DrGRPO-Shaped-1.5B` | `Run10c-DrGRPO-Sparse-1.5B` | 1534 | +1.17 | 117:99 | 0.2473 | 1 | 0.4452 |
 
 ### cross_family_bird334_set
 | Model A | Model B | n | Δ (pp) | Wins A:B | Raw p | Holm p | BH-FDR p |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `Run8-Llama3.2-DrGRPO-3B` | `Base-Llama-3.2-3B` | 334 | +3.59 | 26:14 | 0.08069 | 0.4841 | 0.4841 |
+| `Run8-Llama3.2-DrGRPO-3B` | `Base-Llama-3.2-3B` | 334 | +3.59 | 26:14 | 0.08069 | 0.6455 | 0.3631 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Base-Llama-3.2-3B` | 334 | +4.19 | 28:14 | 0.04356 | 0.392 | 0.3631 |
 | `Run8-Llama3.2-DrGRPO-3B` | `Run7-Llama3.2-SFT-3B` | 334 | -0.60 | 32:34 | 0.9022 | 1 | 1 |
-| `Run10-DrGRPO-Shaped-1.5B` | `Base-Qwen2.5-Coder-1.5B` | 334 | +2.99 | 29:19 | 0.1934 | 0.9671 | 0.5802 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Run7-Llama3.2-SFT-3B` | 334 | +0.00 | 31:31 | 1 | 1 | 1 |
+| `Run8b-Llama3.2-DrGRPO-Sparse-3B` | `Run8-Llama3.2-DrGRPO-3B` | 334 | +0.60 | 13:11 | 0.8388 | 1 | 1 |
+| `Run10-DrGRPO-Shaped-1.5B` | `Base-Qwen2.5-Coder-1.5B` | 334 | +2.99 | 29:19 | 0.1934 | 1 | 0.5802 |
 | `Run10-DrGRPO-Shaped-1.5B` | `Run10b-SFT-1.5B` | 334 | +0.30 | 32:31 | 1 | 1 | 1 |
-| `Run10c-DrGRPO-Sparse-1.5B` | `Run10b-SFT-1.5B` | 334 | -2.10 | 30:37 | 0.4638 | 1 | 0.6957 |
-| `Run10-DrGRPO-Shaped-1.5B` | `Run10c-DrGRPO-Sparse-1.5B` | 334 | +2.40 | 28:20 | 0.3123 | 1 | 0.6247 |
+| `Run10c-DrGRPO-Sparse-1.5B` | `Run10b-SFT-1.5B` | 334 | -2.10 | 30:37 | 0.4638 | 1 | 0.8349 |
+| `Run10-DrGRPO-Shaped-1.5B` | `Run10c-DrGRPO-Sparse-1.5B` | 334 | +2.40 | 28:20 | 0.3123 | 1 | 0.7027 |
+
+### bird1534_maj8_set
+| Model A | Model B | n | Δ (pp) | Wins A:B | Raw p | Holm p | BH-FDR p |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `Run4-DrGRPO-Shaped-3B` | `Base-Qwen2.5-Coder-3B` | 1534 | +3.65 | 135:79 | 0.0001572 | 0.0001572 | 0.0001572 |
+| `Run4-DrGRPO-Shaped-3B` | `Run1-SFT-3B` | 1534 | +9.71 | 252:103 | 1.528e-15 | 4.584e-15 | 4.584e-15 |
+| `Run1-SFT-3B` | `Base-Qwen2.5-Coder-3B` | 1534 | -6.06 | 135:228 | 1.209e-06 | 2.419e-06 | 1.814e-06 |
+
+### bird1534_pass8_set
+| Model A | Model B | n | Δ (pp) | Wins A:B | Raw p | Holm p | BH-FDR p |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `Run4-DrGRPO-Shaped-3B` | `Base-Qwen2.5-Coder-3B` | 1534 | +2.02 | 106:75 | 0.02548 | 0.02548 | 0.02548 |
+| `Run4-DrGRPO-Shaped-3B` | `Run1-SFT-3B` | 1534 | +10.69 | 260:96 | 1.362e-18 | 4.086e-18 | 4.086e-18 |
+| `Run1-SFT-3B` | `Base-Qwen2.5-Coder-3B` | 1534 | -8.67 | 104:237 | 4.459e-13 | 8.918e-13 | 6.689e-13 |

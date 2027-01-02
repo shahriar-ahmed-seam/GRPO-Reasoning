@@ -2,7 +2,7 @@
 
 **Research Paper:** [VeriSQL_3B_Paper.pdf](paper/VeriSQL_3B_Paper.pdf) | **Double-Blind Submission PDF:** [VeriSQL_3B_Anonymous.pdf](paper/VeriSQL_3B_Anonymous.pdf) | **Full Statistical Ledger:** [docs/full_experimental_ledger.md](docs/full_experimental_ledger.md)
 
-Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`**, **`Qwen2.5-Coder-1.5B-Instruct`**, and **`Llama-3.2-3B-Instruct`**) exclusively on clean **Spider-Train** schemas (zero BIRD training queries, zero synthetic LLM SQL) using deterministic live SQLite execution rewards (**GRPO / Dr.GRPO / DAPO**) across **26 post-training runs (~128 single-T4 GPU hours)** and **32 evaluated models** audited on unmodified **Spider-Dev (`n = 1,034`)**, **Spider-DK (`408`)**, **Spider-Syn (`1,034`)**, **Spider-Realistic (`508`)**, **Full BIRD-Dev (`n = 1,534`, with & without evidence)**, and **Full BIRD Mini-Dev (`n = 497`)**.
+Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`**, **`Qwen2.5-Coder-1.5B-Instruct`**, and **`Llama-3.2-3B-Instruct`**) exclusively on clean **Spider-Train** schemas (zero BIRD training queries, zero synthetic LLM SQL) using deterministic live SQLite execution rewards (**GRPO / Dr.GRPO / DAPO**) across **27 post-training runs (~132 single-T4 GPU hours)** and **33 evaluated models** audited on unmodified **Spider-Dev (`n = 1,034`)**, **Spider-DK (`408`)**, **Spider-Syn (`1,034`)**, **Spider-Realistic (`508`)**, **Full BIRD-Dev (`n = 1,534`, with & without evidence)**, and **Full BIRD Mini-Dev (`n = 497`)**.
 
 ![VeriSQL-3B Execution-Verified RLVR Architecture](paper/figures/fig1_architecture_paperbanana.png)
 
@@ -16,11 +16,12 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
 2. **Strict Causal De-Confounding & 3-Seed Stability (`Seeds {42, 101, 202}`):**
    - Holding $\beta=0.001$ constant in a $2\times 2$ factorial shows advantage normalization (`Dr.GRPO` vs. `GRPO`) is statistically null (`-0.20 pp` BIRD-1534, $p=0.87$), whereas AST-grounded hierarchical reward shaping slashes dead-gradient groups ($\sigma_R=0$) across 3 seeds from **`36.1% ± 2.1%` → `22.8% ± 0.4%`** and shortens OOD traces by 15% (`172` vs. `203` tok).
    - Across 3 seeds on Full BIRD-1534: **`Dr.GRPO-Shaped` = `39.00% ± 0.41%`** vs. **`Dr.GRPO-Sparse` = `38.53% ± 0.62%`** vs. **`SFT` = `35.20%`** vs. **`Base` = `35.07%`** (every RL seed beats SFT by `+2.6` to `+4.0 pp`).
-3. **SFT Entropy Collapse, Shift-Regime Crossover & `-14.3 pp` OOD `pass@8` Implosion:**
-   - Template SFT leads within Spider-schema lexical shifts (`Spider-DK/Realistic`), then stalls on cross-benchmark enterprise BIRD (`35.20%`) and **collapses token entropy $22\times$ (`0.882 → 0.040`)**, causing a catastrophic **`-14.3 pp` `pass@8` drop below untuned Base** on Full BIRD-500 (`51.5% → 37.2%`), whereas online RL expands the frontier to **`54.5%–54.7%`** (`+17.5 pp` over SFT).
+3. **SFT Entropy Collapse, Shift-Regime Crossover & OOD `pass@8`/`Maj@8` Implosion:**
+   - Template SFT leads within Spider-schema lexical shifts (`Spider-DK/Realistic`), then stalls on cross-benchmark enterprise BIRD (`35.20%`) and **collapses token entropy $22\times$ (`0.882 → 0.040`)**, causing a catastrophic **`-14.3 pp` `pass@8` drop below Base** on Full BIRD-500 (`51.5% → 37.2%` vs. `54.7%` RL) and a **`-6.06 pp` drop on Full BIRD-1534 execution-guided `Maj@8`** (`47.20% → 41.13%`, $p=1.2\times 10^{-6}$).
+   - Meanwhile, **`Run4-DrGRPO-Shaped-3B`** surges to **`61.28%` `pass@8`** (`+10.69 pp` over SFT, $p=1.4\times 10^{-18}$) and **`50.85%` `Maj@8`** (`+9.71 pp` over SFT, $p=1.5\times 10^{-15}$) on Full BIRD-Dev (`1,534`) — **breaking 50% zero-shot and surpassing untuned `Qwen2.5-Coder-7B` (`49.80%` greedy / `50.07%` `direct_sql`)!**
    - Warm-start controls confirm `SFT(1-ep)→DPO` (`35.59%`) repairs cold DPO's collapse (`30.90%`) yet adds zero OOD gain over 1-ep SFT (`35.66%`), and `SFT(1-ep)→Dr.GRPO` (`36.64%`) still trails zero-SFT RL by `-4.11 pp` ($p_{\text{Holm}}=0.0069$).
 4. **Base-Capability Threshold Across Scales (`1.5B→3B`) & Families (`Llama-3.2-3B`):**
-   - On weaker $\sim 20\%$ BIRD bases (`Qwen2.5-Coder-1.5B` `22.23%`, `Llama-3.2-3B` `19.95%`), online RL still yields significant BIRD-1534 gains (`+3.19 pp`, `+3.59 pp`; $p_{\text{Holm}}\le 0.015$), Shaped beats Sparse on all 3 splits at 1.5B, and RL cuts `Llama-3.2` schema hallucination by `-6.8 pp` vs. SFT (`28.0%` vs. `34.8%`).
+   - On weaker $\sim 20\%$ BIRD bases (`Qwen2.5-Coder-1.5B` `22.23%`, `Llama-3.2-3B` `19.95%`), online RL still yields significant BIRD-1534 gains (`+3.19 pp` at 1.5B; `+3.59 pp` Shaped and **`+4.30 pp` Sparse [`24.25%`]** on `Llama-3.2-3B`, $p\le 9.2\times 10^{-6}$), Shaped beats Sparse across all 3 splits at 1.5B and by `+3.02 pp` on `Llama-3.2` Spider ($p_{\text{Holm}}=0.045$), and RL cuts `Llama-3.2` schema hallucination by `-6.8` to `-6.9 pp` vs. SFT (`27.8%–28.0%` vs. `34.8%`).
 5. **Untrained CoT-Tax Prompt Calibration & Merged-LoRA Deployment:**
    - Direct-SQL calibration exposes a `-6.85 pp` (3B: `41.92%` vs. `35.07%`) to `-17.54 pp` (`Llama-3.1-8B`: `36.18%` vs. `18.64%`) untrained `<think>` CoT penalty that online RL largely recovers while preserving inspectable reasoning. Merging LoRA (`--merge-lora`) slashes Spider latency by 47% (`445 → 235 ms`, `653.5 tok/s`), and `Q4_K_M` GGUF runs locally in 1.8 GB.
 
@@ -30,7 +31,8 @@ Post-training compact open-weight language models (**`Qwen2.5-Coder-3B-Instruct`
 
 | Model / Variant | Spider-1034 | Spider-Real | Spider-DK | Spider-Syn | **BIRD-1534 SetEX** | BIRD MultiEX | BIRD NoEvid | T4 Lat (BIRD) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`Run5b-DAPO-LowKL-3B` ($\beta=0.001$)** | 66.15% | 61.02% | 55.15% | **54.45%** | **40.74%** | **36.90%** | **29.34%** | 699 ms |
+| **`Run4-DrGRPO-Shaped-3B` (`Maj@8` Exec Vote, $T=0.6$)** | --- | --- | --- | --- | **50.85%** | **46.41%** | --- | *(8 samples)* |
+| **`Run5b-DAPO-LowKL-3B` ($\beta=0.001$, greedy)** | 66.15% | 61.02% | 55.15% | **54.45%** | **40.74%** | **36.90%** | **29.34%** | 699 ms |
 | `Run3-GRPO-Sparse-3B` ($\beta=0.004$) | 61.99% | 55.12% | 52.70% | 51.26% | 39.83% | 35.79% | 27.97% | 764 ms |
 | `Run3b-GRPO-Shaped-3B` ($\beta=0.001$) | 64.70% | --- | --- | --- | 39.44% | 35.46% | --- | 760 ms |
 | `Run4-DrGRPO-Shaped-3B` (3-seed mean: `39.00±0.41%`) | 63.83% | 57.28% | 53.19% | 52.80% | 39.24% | 35.33% | 26.86% | 808 ms |

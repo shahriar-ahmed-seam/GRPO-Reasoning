@@ -467,7 +467,7 @@ def plot_error_taxonomy_neurips(
         ax.set_axisbelow(True)
 
     handles, labels = ax1.get_legend_handles_labels()
-    fig.legend(
+    leg = fig.legend(
         handles,
         labels,
         loc="upper center",
@@ -476,11 +476,23 @@ def plot_error_taxonomy_neurips(
         facecolor="#f8fafc",
         edgecolor="#cbd5e1",
         fontsize=8.5,
-        bbox_to_anchor=(0.5, 1.01),
+        bbox_to_anchor=(0.5, 0.995),
     )
-    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.90])
-    fig.savefig(FIG_DIR / "error_taxonomy.pdf", bbox_inches="tight", pad_inches=0.16, facecolor="#ffffff")
-    fig.savefig(FIG_DIR / "error_taxonomy.png", bbox_inches="tight", pad_inches=0.16, facecolor="#ffffff")
+    fig.tight_layout(rect=[0.0, 0.01, 1.0, 0.89])
+    fig.savefig(
+        FIG_DIR / "error_taxonomy.pdf",
+        bbox_inches="tight",
+        bbox_extra_artists=[leg],
+        pad_inches=0.22,
+        facecolor="#ffffff",
+    )
+    fig.savefig(
+        FIG_DIR / "error_taxonomy.png",
+        bbox_inches="tight",
+        bbox_extra_artists=[leg],
+        pad_inches=0.22,
+        facecolor="#ffffff",
+    )
     plt.close(fig)
 
 
